@@ -19,6 +19,7 @@ Crown is the community continuation of the abandoned VODKA fork of `larp`, maint
 - **Launcher pickers.** Native Browse… dialogs for the game/core paths (Rust `rfd`), an open-log-folder button, and settings auto-save on change. Windows-only process helpers refactored to item-level `cfg` functions to minimise first-build compile risk.
 - **Launcher setup helpers.** "Find my game" bounded scan (env, beside/above the launcher, cwd, Windows drive roots + common game folders) for `game_scarlett_master.exe` with clickable candidates; "Check setup" report (core, game, runtime folders, settings/log paths); per-preset guidance text in the UI.
 - **Launcher Prepare shaders.** New button runs core `prepare-shaders <game dir> --pipelines` with output to the shared log (Stop cancels); launch/prepare now share `resolve_game_file` / `apply_env` / `spawn_to_log` helpers in Rust.
+- **Launcher checklist.** First-run card driven by a structured `setup_status` command (core found/legacy, game resolved or scan candidates, missing runtime folders) plus a bounded `cache_sizes` report for shader-cache dirs.
 - **Runtime mirrors (pending maintainer upload).** The vendored `dlss/nvngx_latewarp.dll` hashes identical to the pinned upstream asset; mirroring it (and the DLSS INT8 archive) under the Crown org was attempted but release-asset uploads are unreachable from the agent sandbox. Exact `gh release create` steps are documented in `docs/DEVELOPING.md`.
 
 

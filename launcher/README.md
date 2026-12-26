@@ -57,6 +57,8 @@ game, and every runtime folder beside the core in one report.
 **Prepare shaders** runs the core's `prepare-shaders --pipelines`
 (first run after a core/GPU change can take a while; progress lands
 in the same log and Stop cancels it).
+The **first-run checklist** card tracks core/game/runtime folders
+at a glance and shows shader-cache sizes.
 
 Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.

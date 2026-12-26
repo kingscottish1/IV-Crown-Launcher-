@@ -58,6 +58,47 @@ function apply(settings) {
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return (bytes || 0) + " B";
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = bytes / 1024;
+  let i = -1;
+  do { v /= 1024; i += 1; } while (v >= 1024 && i < units.length - 1);
+  return v.toFixed(1) + " " + units[i];
+}
+
+async function refreshSetup() {
+  try {
+    const s = await invoke("setup_status", { coreOverride: els.coreOverride.value.trim() });
+    const lines = [];
+    lines.push(
+      (s.core_found ? "✓ Core: " : "✗ Core: not found beside the launcher") +
+      (s.core_found ? s.core_path + (s.core_legacy ? " (legacy vodka.exe — a copy renamed to crown.exe works too)" : " (crown.exe)") : "")
+    );
+    if (s.game_path) {
+      lines.push("✓ Game: " + s.game_path);
+    } else if (s.game_candidates && s.game_candidates.length) {
+      lines.push("⚠ Game: not set — " + s.game_candidates.length + " candidate(s) found (Find my game)");
+    } else {
+      lines.push("✗ Game: not set (Browse… or Find my game)");
+    }
+    if (s.missing_runtime && s.missing_runtime.length) {
+      lines.push("⚠ Runtime folders missing beside the core: " + s.missing_runtime.join(", ") + " (Repair runtimes fetches them)");
+    } else {
+      lines.push("✓ Runtime folders present");
+    }
+    $("setupList").textContent = lines.join("\n");
+  } catch (e) {
+    $("setupList").textContent = "status check failed: " + e;
+  }
+  try {
+    const caches = await invoke("cache_sizes");
+    $("cacheInfo").textContent = (caches || [])
+      .map((c) => "Cache: " + formatBytes(c.bytes) + " — " + c.path)
+      .join("\n");
+  } catch (e) { /* cache sizes are advisory only */ }
+}
+
 async function refreshCore() {
   try {
     const info = await invoke("get_core_info", { coreOverride: els.coreOverride.value.trim() });
@@ -79,6 +120,7 @@ async function refreshCore() {
     els.coreStatus.className = "status warn";
     els.corePath.textContent = String(e);
   }
+  refreshSetup();
 }
 
 async function refreshLog() {
@@ -164,6 +206,7 @@ async function init() {
   });
 
   $("refreshLog").addEventListener("click", refreshLog);
+  $("refreshStatus").addEventListener("click", refreshSetup);
 
   ["preset", "resolution", "frameRate", "pacing"].forEach((id) =>
     $(id).addEventListener("change", save)
@@ -210,6 +253,7 @@ async function init() {
         btn.addEventListener("click", async () => {
           els.gamePath.value = candidate;
           await save();
+          refreshSetup();
           setStatus("Game: " + candidate);
           box.innerHTML = "";
           $("findOut").textContent = "";

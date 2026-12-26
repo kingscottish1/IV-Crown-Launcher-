@@ -551,6 +551,139 @@ fn check_setup(core_override: String) -> String {
     lines.join("\n")
 }
 
+#[derive(Serialize)]
+struct SetupStatus {
+    core_found: bool,
+    core_path: String,
+    core_legacy: bool,
+    game_path: String,
+    game_candidates: Vec<String>,
+    missing_runtime: Vec<String>,
+}
+
+#[tauri::command]
+fn setup_status(core_override: String) -> SetupStatus {
+    let core = find_core(&core_override);
+    let (core_found, core_path, core_legacy, core_dir) = match &core {
+        Some(p) => {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (
+                true,
+                p.to_string_lossy().into_owned(),
+                name.eq_ignore_ascii_case("vodka.exe"),
+                p.parent().map(|d| d.to_path_buf()).unwrap_or_else(exe_dir),
+            )
+        }
+        None => (false, String::new(), false, exe_dir()),
+    };
+
+    let mut missing_runtime: Vec<String> = Vec::new();
+    for name in [
+        "dlss",
+        "dlss-int8",
+        "fsr",
+        "xess",
+        "mfg",
+        "streamline",
+        "D3D12",
+        "shader-replace",
+        "mods",
+    ] {
+        if !core_dir.join(name).is_dir() {
+            missing_runtime.push(name.to_string());
+        }
+    }
+
+    let settings = load_settings();
+    let mut game = settings.game_path.trim().trim_matches('"').to_string();
+    if game.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game = v.trim().trim_matches('"').to_string();
+        }
+    }
+    let (game_path, game_candidates) = if !game.is_empty() && Path::new(&game).exists() {
+        (game, Vec::new())
+    } else {
+        (String::new(), find_game_candidates())
+    };
+
+    SetupStatus {
+        core_found,
+        core_path,
+        core_legacy,
+        game_path,
+        game_candidates,
+        missing_runtime,
+    }
+}
+
+#[derive(Serialize)]
+struct CacheInfo {
+    path: String,
+    bytes: u64,
+}
+
+fn dir_size(root: &Path) -> u64 {
+    let mut total: u64 = 0;
+    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    let mut visited: usize = 0;
+    while let Some(dir) = stack.pop() {
+        if visited > 50_000 {
+            break;
+        }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                visited += 1;
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(md) = entry.metadata() {
+                    total += md.len();
+                }
+            }
+        }
+    }
+    total
+}
+
+#[tauri::command]
+fn cache_sizes() -> Vec<CacheInfo> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(v) = std::env::var("LARP_CACHE_DIR") {
+        if !v.trim().is_empty() {
+            dirs.push(PathBuf::from(v.trim()));
+        }
+    }
+    if let Some(core) = find_core("") {
+        if let Some(parent) = core.parent() {
+            dirs.push(parent.join("cache"));
+        }
+    }
+    dirs.push(exe_dir().join("cache"));
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        dirs.push(Path::new(&local).join("larp").join("cache"));
+    }
+
+    let mut out: Vec<CacheInfo> = Vec::new();
+    for dir in dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        let text = dir.to_string_lossy().into_owned();
+        if out.iter().any(|c| c.path == text) {
+            continue;
+        }
+        out.push(CacheInfo {
+            bytes: dir_size(&dir),
+            path: text,
+        });
+    }
+    out
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -570,7 +703,9 @@ fn main() {
             open_log_folder,
             find_game_candidates,
             check_setup,
-            prepare_shaders
+            prepare_shaders,
+            setup_status,
+            cache_sizes
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
