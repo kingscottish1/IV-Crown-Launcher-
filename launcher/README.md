@@ -25,6 +25,11 @@ Design goals, aimed at an RTX 3060 with a single 16 GB RAM stick:
 
 ## Build it (Windows)
 
+Shortcut: double-click `build.ps1` in this folder — it checks for
+Rust/Node, installs npm dependencies if needed, runs the release
+build, and copies `crown-launcher.exe` to the repository root beside
+the core so you can run it immediately.
+
 You need: Rust (rustup), Node.js 20+, and the Microsoft Edge WebView2
 Runtime (preinstalled on Windows 11; install the Evergreen runtime on
 older systems).
@@ -41,6 +46,9 @@ The release binary is `crown-launcher.exe`. Copy it beside the core
 `dlss-int8/`, `fsr/`, `xess/`, `mfg/`, `streamline/`, `D3D12/`,
 `shader-replace/`) — or just drop it into an existing Crown folder
 and run it from there.
+
+Tip: drag the game executable (or a `crown.exe`/`vodka.exe` core)
+onto the window to fill the path.
 
 Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.

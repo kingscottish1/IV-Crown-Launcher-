@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "app.crown.launcher",
   "build": {
-    "frontendDist": "../",
+    "frontendDist": "../frontend",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "",
     "beforeBuildCommand": ""

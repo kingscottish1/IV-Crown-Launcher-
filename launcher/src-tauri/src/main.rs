@@ -157,21 +157,35 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
          beside this launcher — or set a core override.",
     )?;
 
-    let mut game = settings.game_path.trim().to_string();
+    let mut game = settings
+        .game_path
+        .trim()
+        .trim_matches('"')
+        .to_string();
     if game.is_empty() {
         if let Ok(v) = std::env::var("LARP_GAME_EXE") {
-            game = v.trim().to_string();
+            game = v.trim().trim_matches('"').to_string();
         }
     }
     if game.is_empty() {
         return Err("Set the game executable path first (game_scarlett_master.exe).".into());
     }
-    if !Path::new(&game).is_file() {
-        return Err(format!("Game executable not found: {game}"));
+    // Accept a folder too (the folder containing game_scarlett_master.exe).
+    let game_path = Path::new(&game);
+    let game_file = if game_path.is_dir() {
+        game_path.join("game_scarlett_master.exe")
+    } else {
+        game_path.to_path_buf()
+    };
+    if !game_file.is_file() {
+        return Err(format!(
+            "Game executable not found: {}",
+            game_file.display()
+        ));
     }
 
     let mut cmd = Command::new(&core);
-    cmd.arg("run").arg(&game).arg("--execute");
+    cmd.arg("run").arg(&game_file).arg("--execute");
     match settings.preset.as_str() {
         // The 3060 low-VRAM preset rides on the Series S console profile.
         "3060-low-vram" | "series-s" => {
