@@ -1,0 +1,315 @@
+// Crown launcher — a deliberately small Tauri shell around the Crown core.
+//
+// The core ships today as `vodka.exe` (the old launcher hardcoded that name);
+// this launcher prefers a future `crown.exe` and falls back to `vodka.exe`,
+// so either binary works beside it today.
+//
+// Memory goals (RTX 3060 + 16 GB single-stick target machine):
+// - No background workers, updaters, or telemetry. When idle this process
+//   just waits on the UI event loop.
+// - Only documented core levers are passed through: the `--console` profile
+//   argument and the LARP_RESOLUTION / LARP_FRAME_RATE / LARP_FRAME_PACING
+//   environment variables (see the main README). Frame generation has no
+//   documented launcher env var yet, so the low-VRAM preset simply does not
+//   enable it — enable it in-game (F10) only with VRAM headroom.
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+struct Settings {
+    game_path: String,
+    core_override: String,
+    /// "3060-low-vram" (default) | "series-s" | "series-x" | "custom"
+    preset: String,
+    /// e.g. "1920x1080"; empty = core default.
+    resolution: String,
+    /// e.g. "60"; empty = no cap set by the launcher.
+    frame_rate: String,
+    /// Smooth frame pacing (core default: on).
+    frame_pacing: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            game_path: String::new(),
+            core_override: String::new(),
+            preset: "3060-low-vram".to_string(),
+            resolution: "1920x1080".to_string(),
+            frame_rate: "60".to_string(),
+            frame_pacing: true,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct CoreInfo {
+    found: bool,
+    path: String,
+    name: String,
+    /// True when the found core is the legacy-named vodka.exe.
+    legacy: bool,
+}
+
+struct AppState {
+    child_pid: Mutex<Option<u32>>,
+}
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn settings_path() -> PathBuf {
+    exe_dir().join("crown-launcher.json")
+}
+
+fn log_path() -> PathBuf {
+    exe_dir().join("crown-last-run.log")
+}
+
+/// First existing core candidate: explicit override, $CROWN_EXE, then
+/// crown.exe before legacy vodka.exe beside the launcher / in cwd.
+fn find_core(over: &str) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let over = over.trim();
+    if !over.is_empty() {
+        candidates.push(PathBuf::from(over));
+    }
+    if let Ok(v) = std::env::var("CROWN_EXE") {
+        if !v.trim().is_empty() {
+            candidates.push(PathBuf::from(v.trim()));
+        }
+    }
+    let dir = exe_dir();
+    for name in ["crown.exe", "vodka.exe"] {
+        candidates.push(dir.join(name));
+        candidates.push(dir.join("..").join(name));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for name in ["crown.exe", "vodka.exe"] {
+            candidates.push(cwd.join(name));
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+#[cfg(windows)]
+fn hide_console(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_cmd: &mut Command) {}
+
+#[tauri::command]
+fn get_core_info(core_override: String) -> CoreInfo {
+    match find_core(&core_override) {
+        Some(path) => {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            CoreInfo {
+                legacy: name.eq_ignore_ascii_case("vodka.exe"),
+                path: path.to_string_lossy().into_owned(),
+                name,
+                found: true,
+            }
+        }
+        None => CoreInfo {
+            found: false,
+            path: String::new(),
+            name: String::new(),
+            legacy: false,
+        },
+    }
+}
+
+#[tauri::command]
+fn load_settings() -> Settings {
+    fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn save_settings(settings: Settings) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&settings)
+        .map_err(|e| format!("settings serialise: {e}"))?;
+    fs::write(settings_path(), text).map_err(|e| format!("settings write: {e}"))
+}
+
+#[tauri::command]
+fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
+    let core = find_core(&settings.core_override).ok_or(
+        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
+         beside this launcher — or set a core override.",
+    )?;
+
+    let mut game = settings.game_path.trim().to_string();
+    if game.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game = v.trim().to_string();
+        }
+    }
+    if game.is_empty() {
+        return Err("Set the game executable path first (game_scarlett_master.exe).".into());
+    }
+    if !Path::new(&game).is_file() {
+        return Err(format!("Game executable not found: {game}"));
+    }
+
+    let mut cmd = Command::new(&core);
+    cmd.arg("run").arg(&game).arg("--execute");
+    match settings.preset.as_str() {
+        // The 3060 low-VRAM preset rides on the Series S console profile.
+        "3060-low-vram" | "series-s" => {
+            cmd.arg("--console").arg("series-s");
+        }
+        "series-x" => {
+            cmd.arg("--console").arg("series-x");
+        }
+        _ => {}
+    }
+    if !settings.resolution.trim().is_empty() {
+        cmd.env("LARP_RESOLUTION", settings.resolution.trim());
+    }
+    if !settings.frame_rate.trim().is_empty() {
+        cmd.env("LARP_FRAME_RATE", settings.frame_rate.trim());
+    }
+    if !settings.frame_pacing {
+        cmd.env("LARP_FRAME_PACING", "0");
+    }
+
+    let log = log_path();
+    let out = fs::File::create(&log).map_err(|e| format!("log create: {e}"))?;
+    let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
+    hide_console(&mut cmd);
+
+    let child = cmd.spawn().map_err(|e| format!("launch failed: {e}"))?;
+    let pid = child.id();
+    *state.child_pid.lock().unwrap() = Some(pid);
+    Ok(format!(
+        "Launched core pid {pid} ({}) — output: {}",
+        core.display(),
+        log.display()
+    ))
+}
+
+#[tauri::command]
+fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let pid = state
+        .child_pid
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or("Nothing is running.")?;
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("taskkill");
+        cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        hide_console(&mut cmd);
+        cmd.status()
+            .map_err(|e| format!("stop failed: {e}"))?;
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("kill")
+            .arg(pid.to_string())
+            .status()
+            .map_err(|e| format!("stop failed: {e}"))?;
+    }
+    Ok(format!("Stopped pid {pid}."))
+}
+
+#[tauri::command]
+fn read_log(lines: usize) -> String {
+    match fs::read_to_string(log_path()) {
+        Ok(text) => {
+            let all: Vec<&str> = text.lines().collect();
+            let start = all.len().saturating_sub(lines.max(1));
+            if all.is_empty() {
+                "(log is empty)".to_string()
+            } else {
+                all[start..].join("\n")
+            }
+        }
+        Err(_) => "(no log yet — launch the game once)".to_string(),
+    }
+}
+
+#[tauri::command]
+fn core_config(core_override: String) -> Result<String, String> {
+    let core = find_core(&core_override).ok_or("Crown core not found.")?;
+    let mut cmd = Command::new(&core);
+    cmd.arg("config");
+    hide_console(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("config failed: {e}"))?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !stderr.trim().is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    if text.trim().is_empty() {
+        text = format!("(core exited with status {})", out.status);
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+fn repair_runtimes() -> Result<String, String> {
+    let dir = exe_dir();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| dir.clone());
+    let candidates = [
+        dir.join("scripts").join("get-runtimes.ps1"),
+        dir.join("..").join("scripts").join("get-runtimes.ps1"),
+        cwd.join("scripts").join("get-runtimes.ps1"),
+    ];
+    let script = candidates
+        .iter()
+        .find(|p| p.is_file())
+        .ok_or("scripts/get-runtimes.ps1 not found beside the launcher.")?;
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script);
+    hide_console(&mut cmd);
+    cmd.spawn()
+        .map_err(|e| format!("repair failed to start: {e}"))?;
+    Ok("Runtime repair started in a PowerShell window.".to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(AppState {
+            child_pid: Mutex::new(None),
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_core_info,
+            load_settings,
+            save_settings,
+            launch,
+            stop_app,
+            read_log,
+            core_config,
+            repair_runtimes
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the Crown launcher");
+}

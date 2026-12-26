@@ -180,7 +180,10 @@ Two ways there, in order of fidelity:
    or tarballs. If recovered: switch product strings to Crown,
    make the core lookup `crown.exe`-first, rebuild via the restored
    pipeline.
-2. **Write a new minimal Crown launcher** (e.g. Tauri 2) covering
+2. **Write a new minimal Crown launcher** — a v1 Tauri scaffold has
+   landed at `launcher/` (vanilla frontend, no background workers;
+   low-VRAM preset for RTX 3060-class GPUs; see `launcher/README.md`
+   for build steps). It covers
    the essentials first: find/select the core (`crown.exe`, fallback
    `vodka.exe`), pass `LARP_*` settings through, launch `run`, show
    log output, link to the docs. Match the current launcher's

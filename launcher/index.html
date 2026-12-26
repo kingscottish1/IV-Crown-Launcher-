@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crown</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>👑 Crown</h1>
+        <p class="sub">Lightweight launcher · built for low VRAM / low RAM systems</p>
+      </header>
+
+      <section class="card" id="coreCard">
+        <div class="row between">
+          <span class="label">Core</span>
+          <span id="coreStatus" class="status">checking…</span>
+        </div>
+        <div class="hint" id="corePath"></div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="gamePath">Game executable</label>
+        <input id="gamePath" type="text" spellcheck="false"
+               placeholder="C:\Games\Your Title\game_scarlett_master.exe" />
+        <div class="hint">Your own copy of the title. Saved beside the launcher (crown-launcher.json).</div>
+
+        <label class="label" for="coreOverride">Core override (optional)</label>
+        <input id="coreOverride" type="text" spellcheck="false"
+               placeholder="Leave empty: crown.exe first, then legacy vodka.exe" />
+      </section>
+
+      <section class="card">
+        <div class="grid">
+          <div>
+            <label class="label" for="preset">Preset</label>
+            <select id="preset">
+              <option value="3060-low-vram">RTX 3060 · Low VRAM (recommended)</option>
+              <option value="series-s">Series S profile</option>
+              <option value="series-x">Series X profile</option>
+              <option value="custom">Custom (no console profile)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="resolution">Resolution</label>
+            <input id="resolution" type="text" spellcheck="false" placeholder="core default" />
+          </div>
+          <div>
+            <label class="label" for="frameRate">FPS cap</label>
+            <input id="frameRate" type="text" spellcheck="false" placeholder="unlimited" />
+          </div>
+        </div>
+        <label class="check">
+          <input id="pacing" type="checkbox" checked />
+          Smooth frame pacing (on = steadier frames, slight input delay)
+        </label>
+        <div class="hint">
+          Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
+          VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays
+          off by default (it costs VRAM) — enable it in-game via F10 → Graphics
+          if your card has headroom (3060 12 GB: optional; 8 GB: leave off).
+        </div>
+      </section>
+
+      <section class="card actions">
+        <button id="launchBtn" class="primary">▶ Launch game</button>
+        <button id="stopBtn">Stop</button>
+        <button id="repairBtn">Repair runtimes</button>
+        <button id="configBtn">Paths</button>
+        <span id="statusLine" class="hint"></span>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <span class="label">Last run log</span>
+          <button id="refreshLog" class="small">Refresh</button>
+        </div>
+        <pre id="logOut" class="log">(no log yet — launch once)</pre>
+        <pre id="configOut" class="log" hidden></pre>
+      </section>
+
+      <footer class="hint">
+        Crown continues the abandoned VODKA fork of larp. Official downloads:
+        this repository's Releases — always verify SHA256SUMS.txt.
+      </footer>
+    </main>
+    <script src="./src/main.js" defer></script>
+  </body>
+</html>

@@ -23,6 +23,9 @@ dlss-int8/**/logs/
 target/
 dist/
 
+# Node (launcher frontend)
+node_modules/
+
 # Python / OS noise
 __pycache__/
 *.py[cod]
