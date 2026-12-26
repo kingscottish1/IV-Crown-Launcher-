@@ -8,14 +8,14 @@ rem
 rem  What it does, and nothing else:
 rem   - works only in this folder and your emulator's folder: no admin rights, no internet, no registry;
 rem   - copies Kerosene.asi, ViceHook.dll and the Kerosene folder (from the larp zip also
-rem     bin\xinput1_4.dll, the small loader that starts ViceHook under larp; under Vodka it goes
-rem     beside vodka.exe instead, which has no bin folder; MiniXS needs no loader: it loads
+rem     bin\xinput1_4.dll, the small loader that starts ViceHook under larp; under Crown/Vodka it goes
+rem     beside crown.exe/vodka.exe instead, which has no bin folder; MiniXS needs no loader: it loads
 rem     %LOCALAPPDATA%\larp\mods itself);
 rem   - moves second copies of Kerosene or ViceHook out of the mods folder (an older Kerosene.asi kept
 rem     under another name, ViceVI.asi, "ViceHook - Copy.dll", ...);
 rem   - saves everything it replaces or moves in a Kerosene-backup folder next to the mods folder
 rem     (the last 3 installs are kept), so you can put anything back;
-rem   - larp zip: puts sdl3\SDL3.dll (SDL 3) into larp's bin folder (beside vodka.exe for Vodka) only where it's
+rem   - larp zip: puts sdl3\SDL3.dll (SDL 3) into larp's bin folder (beside the core for Crown/Vodka) only where it's
 rem     needed: plain larp, which reads PlayStation and Switch pads only through it, or a pad connected that the layer
 rem     can't read itself; a layer that reads PlayStation pads itself works without it (with it, their adaptive
 rem     triggers and light bar stay off), so Kerosene's copy from an earlier install is taken out there (to the
@@ -35,7 +35,7 @@ rem  Options (double-clicking needs none; any of them skips that first question)
 rem    install.bat victory, darner or both     which emulator (foxhound and Ocean Drive use VIctory's folder)
 rem    install.bat "D:\Games\larp"              which larp folder (larp zip)
 rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: Kerosene goes into its runtime folder
-rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip),
+rem    install.bat "D:\Games\vodka"             Crown's folder works too (the one with crown.exe; current builds ship vodka.exe; larp zip),
 rem                                             and vodka-rdna's (the same layout)
 rem    install.bat "D:\src\bandaid"             bandaid (a larp fork built from source): its folder, or
 rem                                             target\release with bandaid.exe (larp zip)
@@ -269,8 +269,9 @@ goto finish
 rem =================================================================================================
 rem  larp (CNF), GIMZZY's larp build, larp-amd: the folder with bin\larp.exe
 rem  Nerr: the same layout one folder down, in Nerr-Windows-x64\runtime (bin\larp.exe, mods\ beside it)
-rem  Vodka (skuza's fork of larp): the folder with vodka.exe. It has no bin folder: the zip's
-rem  bin\xinput1_4.dll goes beside vodka.exe, mods\ next to it (:install_vodka)
+rem  Crown/Vodka (skuza's fork of larp, continued as Crown): the folder with crown.exe
+rem  (current builds ship vodka.exe). It has no bin folder: the zip's bin\xinput1_4.dll
+rem  goes beside the core, mods\ next to it (:install_vodka)
 rem  LARP is the folder found, whichever of these it is; :kind says which.
 rem =================================================================================================
 :larp

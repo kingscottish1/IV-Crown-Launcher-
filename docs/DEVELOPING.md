@@ -17,6 +17,18 @@ renaming anything.
 - Linux wrapper scripts in `linux/` (`run.sh`, `setup.sh`, `common.sh`)
   and the bundled Kerosene mod under `mods/Kerosene/`.
 
+## Binaries in git — decision pending
+
+This checkout tracks ~350 MB of publisher SDK DLLs and the
+precompiled `vodka.exe`/`vodka-launcher.exe` (no Git LFS). That makes
+clones heavy but keeps the shipped-tree experience the Linux scripts
+expect, and `scripts/get-runtimes.ps1` can refresh the SDKs with
+hash/signature verification. Options for the first real Crown
+release: keep tracking, move the large SDKs to Git LFS (needs owner
+quota + a history decision), or go downloader-only once the build
+pipeline exists. Until then: do not add new large binaries to git;
+refresh existing ones through `get-runtimes.ps1`.
+
 ## What is missing (restore work, highest value first)
 
 These upstream files were not carried over when VODKA was abandoned.
@@ -29,12 +41,27 @@ treat any remaining reference as a bug to report, not instructions:
    the upstream native-launcher workflow (`.github/workflows/linux.yml`).
    Crown's own `.github/workflows/ci.yml` meanwhile runs the Linux
    wrapper tests plus a Windows PowerShell parse check on every PR
-3. A Crown-owned mirror of `nvngx_latewarp.dll` — `scripts/get-runtimes.ps1`
-   still downloads it from the abandoned upstream author's
-   `skuza-oss/vodka-runtimes` release. The pinned SHA-256 + NVIDIA
-   Authenticode checks enforce integrity, but the asset can disappear;
-   mirror it under the Crown org and update `DLSSLATEWARP.Base`.
-   (`DLSSINT8` similarly comes from a third-party fork; same treatment.)
+3. Crown-owned mirrors of the two non-publisher downloads in
+   `scripts/get-runtimes.ps1`. The vendored `dlss/nvngx_latewarp.dll`
+   already hashes identical to the pinned upstream asset, and the INT8
+   archive is pinned by its whole-zip SHA-256 — integrity is enforced
+   either way, but both sources are outside Crown's control. Mirroring
+   was attempted from the agent sandbox and blocked (release-asset
+   uploads unreachable there); from a normal machine:
+
+   ```bash
+   gh release create latewarp-310.7 dlss/nvngx_latewarp.dll \
+     --title "Runtime asset mirror: nvngx_latewarp.dll (310.7)"
+   # then set DLSSLATEWARP.Base to
+   # https://github.com/kingscottish1/Crown-Vodka-main/releases/download/latewarp-310.7
+
+   # download dlssg-release-0.4.3-bugfix2-x64.zip from the
+   # sdli1995/dlssg_for_sm86 release, confirm its SHA-256 matches the
+   # ArchiveSha256 pin, then:
+   gh release create dlss-int8-0.4.3-bugfix2 dlssg-release-0.4.3-bugfix2-x64.zip \
+     --title "Runtime asset mirror: DLSS INT8 Accelerator 0.4.3-bugfix2"
+   # then point DLSSINT8.Archive at this repo's download URL
+   ```
 4. Recompiled binaries under Crown names (see naming rules below) and
    Crown-named release assets. Until then releases keep the legacy
    `vodka-*` asset names.
@@ -50,6 +77,9 @@ treat any remaining reference as a bug to report, not instructions:
 ```bash
 # Linux: offline wrapper tests (syntax, core detection, Proton selection)
 bash linux/tests/launcher.sh
+
+# Linux: Kerosene installer host-detection tests (kind/is_vodka extraction)
+bash linux/tests/kerosene-installer.sh
 
 # Linux: check a shipped tree without launching the game
 bash linux/setup.sh --check
@@ -112,6 +142,15 @@ loaded DLL, confirmation there are no duplicate/stale
 `ViceHook.dll`/`Kerosene.asi` copies in `mods/`, and an A/B run with
 Kerosene removed. If the fault stays inside `nvwgf2umx.dll`, report
 it to NVIDIA with the dump attached — likely the fastest fix path.
+
+## Known quirks
+
+- `mods/Kerosene/outfits.ini`: the `jason_undressed` outfit contains a
+  single `live:63EEBFA8` token among the usual `=item:category`
+  pieces (the same hash also appears as a normal `=63EEBFA8:F8BB65BE`
+  piece). It appears to be a marker the Kerosene menu itself writes;
+  with no Kerosene source here to confirm, saved outfit data is left
+  untouched.
 
 ## Never commit
 

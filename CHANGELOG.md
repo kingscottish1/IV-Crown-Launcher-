@@ -12,6 +12,8 @@ Crown is the community continuation of the abandoned VODKA fork of `larp`, maint
 - **Docs.** Added `docs/DEVELOPING.md`, `shader-replace/README.md`, `CONTRIBUTING.md` and `SECURITY.md`; fixed README references to non-existent files and the incorrect claim that this checkout contains no SDK binaries.
 - **Kerosene installer parity.** The Windows installer (`install.bat`), shell installer (`install.sh`) and both updaters now also recognise a future `crown.exe` core and `crown-launcher.exe` (folder detection, running-process checks, install messages), with legacy `vodka.exe` detection unchanged. Fixed the remaining German locale strings that still said "Vodkas" (now "Crowns").
 - **CI.** Added `.github/workflows/ci.yml`: Linux wrapper smoke tests + shell syntax checks, a check that Kerosene locales carry no legacy product name, and a Windows job that parse-checks `scripts/get-runtimes.ps1` under PowerShell.
+- **Installer tests.** Added `linux/tests/kerosene-installer.sh`: extracts `kind()`/`is_vodka()` from the Kerosene shell installer and verifies host detection across crown.exe, vodka.exe, vodka-rdna, legacy-launcher and `bin/` layouts.
+- **Runtime mirrors (pending maintainer upload).** The vendored `dlss/nvngx_latewarp.dll` hashes identical to the pinned upstream asset; mirroring it (and the DLSS INT8 archive) under the Crown org was attempted but release-asset uploads are unreachable from the agent sandbox. Exact `gh release create` steps are documented in `docs/DEVELOPING.md`.
 
 
 ## 0.9.1 - Raw reflections, faster driving streaming, road and shadow fixes
