@@ -1,5 +1,22 @@
 # Changelog
 
+## Crown continuation — rebrand and repo hygiene
+
+Crown is the community continuation of the abandoned VODKA fork of `larp`, maintained at [github.com/kingscottish1/Crown-Vodka-main](https://github.com/kingscottish1/Crown-Vodka-main). Historical entries below are unchanged: their upstream issue/PR links, credits and benchmark labels are provenance for the work they describe. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and kept.
+
+- **Rebrand to Crown.** Product name, docs and launcher-facing messages now say Crown. The retired upstream website/chat/donation links (vodka.build, Fluxer, Ko-fi) are removed; get Crown only from this repository's Releases and verify `SHA256SUMS.txt`.
+- **Legacy internal names kept for compatibility.** Current binaries still ship as `vodka.exe`/`vodka-launcher.exe` (the launcher hardcodes `vodka.exe` as its core) and still read `LARP_*` variables and `%LOCALAPPDATA%\larp\`; release asset names keep their legacy spelling until the Crown build pipeline is restored (see `docs/DEVELOPING.md`).
+- **Linux scripts accept Crown first.** `CROWN_RUNNER` replaces `VODKA_RUNNER` (old name still accepted), `crown.exe` is preferred over legacy `vodka.exe`, and new installs use `~/.local/share/crown` / `~/.cache/crown` while existing `vodka` directories are honoured. Log/error prefixes now read `CROWN:`.
+- **Kerosene installer** (shell) also recognises a `crown.exe` core.
+- **Repo hygiene.** Added `.gitignore` (runtime logs, MFG status file, crash dumps, backups and installer locks are no longer tracked) and fixed `.gitattributes` so DLL/EXE/ASI/DXIL/image binaries are never line-ending normalised.
+- **Docs.** Added `docs/DEVELOPING.md`, `shader-replace/README.md`, `CONTRIBUTING.md` and `SECURITY.md`; fixed README references to non-existent files and the incorrect claim that this checkout contains no SDK binaries.
+- **Kerosene installer parity.** The Windows installer (`install.bat`), shell installer (`install.sh`) and both updaters now also recognise a future `crown.exe` core and `crown-launcher.exe` (folder detection, running-process checks, install messages), with legacy `vodka.exe` detection unchanged. Fixed the remaining German locale strings that still said "Vodkas" (now "Crowns").
+- **CI.** Added `.github/workflows/ci.yml`: Linux wrapper smoke tests + shell syntax checks, a check that Kerosene locales carry no legacy product name, and a Windows job that parse-checks `scripts/get-runtimes.ps1` under PowerShell.
+- **Installer tests.** Added `linux/tests/kerosene-installer.sh`: extracts `kind()`/`is_vodka()` from the Kerosene shell installer and verifies host detection across crown.exe, vodka.exe, vodka-rdna, legacy-launcher and `bin/` layouts.
+- **Main merge (`df29e99`).** Merged the maintainer's direct-to-main commit: its `Kerosene-backup/` snapshot (253 files duplicating `mods/Kerosene/`) is re-untracked here and covered by `.gitignore`; the vendored `dlss-int8/` accelerator files are kept — all nine pinned files verified hash-identical against `get-runtimes.ps1` (its runtime `logs/` untracked and ignored).
+- **Runtime mirrors (pending maintainer upload).** The vendored `dlss/nvngx_latewarp.dll` hashes identical to the pinned upstream asset; mirroring it (and the DLSS INT8 archive) under the Crown org was attempted but release-asset uploads are unreachable from the agent sandbox. Exact `gh release create` steps are documented in `docs/DEVELOPING.md`.
+
+
 ## 0.9.1 - Raw reflections, faster driving streaming, road and shadow fixes
 
 ⚠️ AMD Radeon support is experimental (RDNA 2 or newer). Even high-end GPUs may crash, show missing textures or fail to start. Start with FSR and frame generation off.

@@ -199,7 +199,7 @@ ask_yn() {
 
 # ---- The game must be closed: its files can't be replaced while it runs ------------------------------------------
 closed() {
-  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe MiniXS.exe bandaid.exe"
+  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe crown.exe MiniXS.exe bandaid.exe"
   [ -n "${KEROSENE_UPDATE_PROCS:-}" ] && procs="$KEROSENE_UPDATE_PROCS"
   local running
   while running="$(running_of $procs)" && [ -n "$running" ]; do

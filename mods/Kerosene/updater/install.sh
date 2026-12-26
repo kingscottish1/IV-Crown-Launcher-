@@ -38,7 +38,7 @@
 #    bash install.sh victory, darner or both     which layer (foxhound and Ocean Drive use VIctory's folder)
 #    bash install.sh ~/Games/larp                which larp folder (larp zip): the one with bin/larp.exe
 #    bash install.sh ~/Games/Nerr-Linux-x64      Nerr's folder works too: Kerosene goes into its runtime folder
-#    bash install.sh ~/Games/vodka               Vodka's or vodka-rdna's folder (the one with vodka.exe; larp zip)
+#    bash install.sh ~/Games/vodka               Crown's or vodka-rdna's folder (the one with crown.exe; current builds ship vodka.exe; larp zip)
 #    bash install.sh ~/src/bandaid               bandaid (a larp fork built from source; larp zip)
 #    bash install.sh minixs                      MiniXS: %LOCALAPPDATA%\larp\mods in its Wine prefix
 #    bash install.sh "<a Wine prefix>"           VIctory / darner zip: the layers' folders in that prefix
@@ -519,24 +519,25 @@ install_bandaid() {
   return 0
 }
 
-# ---- Install into one Vodka folder: $1 the one with vodka.exe -----------------------------------------------
+# ---- Install into one Crown/Vodka folder: $1 the one with crown.exe/vodka.exe -----------------------------------------------
 install_vodka() {
-  local R UP f rc VNAME
+  local R UP f rc VNAME CORE
   R="$(full "$1")"
   LD="$R/xinput1_4.dll"
-  kind "$R"; VNAME="Vodka"; [ "$KIND" = "vodka-rdna" ] && VNAME="vodka-rdna"
+  kind "$R"; VNAME="Vodka"; [ "$KIND" = "vodka-rdna" ] && VNAME="vodka-rdna"; [ "$KIND" = "Crown" ] && VNAME="Crown"
+  CORE="vodka.exe"; has "$R" "crown.exe" && CORE="crown.exe"
   REC="$VNAME|larp|$R"
-  wait_closed vodka.exe || return 1
+  wait_closed vodka.exe crown.exe || return 1
   # Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe).
-  if ! has "$R" "vodka.exe"; then wait_closed larp.exe || return 1; fi
+  if ! has "$R" "vodka.exe" && ! has "$R" "crown.exe"; then wait_closed larp.exe || return 1; fi
   loader_check "$R"; rc=$?
   [ "$rc" -eq 2 ] && return 0
   install_mods "$R/mods" "$VNAME" "$R" "" || return 1
   loader_copy || return 1
-  say "   Installed: xinput1_4.dll beside vodka.exe (the zip's bin/xinput1_4.dll: $VNAME has no bin folder,"
-  say "   it loads the copy beside vodka.exe)."
+  say "   Installed: xinput1_4.dll beside $CORE (the zip's bin/xinput1_4.dll: $VNAME has no bin folder,"
+  say "   it loads the copy beside $CORE)."
   sdl3_into "$R" ""
-  [ "$SRC" = "$R" ] && say "   You extracted the zip into Vodka's folder: the bin folder it made there isn't used."
+  [ "$SRC" = "$R" ] && say "   You extracted the zip into $VNAME's folder: the bin folder it made there isn't used."
   for f in "$R/Kerosene.asi" "$R/bin/Kerosene.asi"; do [ -f "$f" ] && { to_backup "$f" "a Kerosene.asi in the wrong folder" || return 1; }; done
   for f in "$R/ViceHook.dll" "$R/bin/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
   # The loader looks in the folder above for mods/ViceHook.dll first (that's larp's layout): one there would
@@ -544,9 +545,9 @@ install_vodka() {
   UP="$(full "$R/..")"
   if [ "$UP" != "$R" ] && [ -e "$UP/mods/ViceHook.dll" ]; then
     say ""
-    say "   Note: there's another ViceHook.dll in \"$UP/mods\" (the folder above Vodka's)."
+    say "   Note: there's another ViceHook.dll in \"$UP/mods\" (the folder above $VNAME's)."
     say "   The loader starts that one, not this install, so Kerosene may be an older copy or not start."
-    say "   Move Vodka's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
+    say "   Move $VNAME's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
   fi
   say "   In game, open the menu with F4 ($VNAME keeps F5 to F10 for its own keys)."
   proton_note
@@ -731,16 +732,21 @@ is_bandaid() {
 # Is $1 Vodka's folder (or vodka.exe, or a folder with bin/vodka.exe)? Sets VODKA. An older Vodka runs as larp.exe
 # beside vodka-launcher.exe.
 is_vodka() {
+  # Crown (formerly Vodka): same layout; the core may be crown.exe or the
+  # legacy vodka.exe shipped by current builds.
   [ -n "$1" ] || return 1
   local VP
   VP="$(full "$1")"
   if [ ! -d "$VP" ]; then
-    [ "$(lower "${VP##*/}")" = "vodka.exe" ] || return 1
+    case "$(lower "${VP##*/}")" in
+      vodka.exe|crown.exe) ;;
+      *) return 1 ;;
+    esac
     VP="$(dirname -- "$VP")"
   fi
-  if has "$VP" "vodka.exe"; then VODKA="$VP"; return 0; fi
-  if has "$VP" "larp.exe" && has "$VP" "vodka-launcher.exe"; then VODKA="$VP"; return 0; fi
-  if has "$VP/bin" "vodka.exe"; then VODKA="$VP/bin"; return 0; fi
+  if has "$VP" "vodka.exe" || has "$VP" "crown.exe"; then VODKA="$VP"; return 0; fi
+  if has "$VP" "larp.exe" && (has "$VP" "vodka-launcher.exe" || has "$VP" "crown-launcher.exe"); then VODKA="$VP"; return 0; fi
+  if has "$VP/bin" "vodka.exe" || has "$VP/bin" "crown.exe"; then VODKA="$VP/bin"; return 0; fi
   return 1
 }
 # MiniXS: its mods folder is %LOCALAPPDATA%\larp\mods in the prefix it runs in. Is $1 MiniXS (the word minixs,
@@ -803,12 +809,13 @@ minixs_found_list() {
 }
 minixs_list_add() { local q; for q in "${MINIXS_LIST[@]}"; do [ "$q" = "$1" ] && return 0; done; MINIXS_LIST+=("$1"); }
 
-# Which one is folder $1? Sets KIND: larp, Nerr, Vodka, bandaid, larp (built from source) or MiniXS.
+# Which one is folder $1? Sets KIND: larp, Nerr, Crown, Vodka, bandaid, larp (built from source) or MiniXS.
 kind() {
   KIND="larp"
   local p
   p="$(full "$1")"
   case "$(lower "$p")" in */appdata/local/larp/mods) KIND="MiniXS"; return 0 ;; esac
+  if has "$p" "crown.exe"; then KIND="Crown"; return 0; fi
   if has "$p" "vodka.exe"; then
     # vodka-rdna: VGLALALA's AMD fork of Vodka (the same vodka.exe, launcher and keys); its README says so
     KIND="Vodka"; [ -f "$p/README.md" ] && head -n 1 "$p/README.md" | grep -q '^# vodka-rdna' && KIND="vodka-rdna"
@@ -817,6 +824,7 @@ kind() {
   if has "$p" "bandaid*.exe"; then KIND="bandaid"; return 0; fi
   if has "$p" "larp*.exe" && [ -e "$p/../../.larp-root" ]; then KIND="larp (built from source)"; return 0; fi
   if has "$p" "larp.exe" && has "$p" "vodka-launcher.exe"; then KIND="Vodka"; return 0; fi
+  if has "$p" "larp.exe" && has "$p" "crown-launcher.exe"; then KIND="Crown"; return 0; fi
   if [ -e "$(full "$p/..")/Nerr Launcher.exe" ] || has "$(full "$p/..")" "Nerr?Launcher*"; then KIND="Nerr"; fi
   return 0
 }
@@ -1024,7 +1032,7 @@ vd_folder() {
   # Any other mods folder: installed there as it is.
   if [ "$FN" = "mods" ]; then TARGETS+=("M|$F"); VDF="ok"; return 0; fi
   if is_larp "$F" || is_vodka "$F" || is_bandaid "$F"; then
-    say " \"$F\" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,"
+    say " \"$F\" is larp's, Nerr's, Crown's/Vodka's or bandaid's folder. Those need the other download,"
     say " Kerosene-$VER-larp.zip: extract it and run its install.sh."
     VDF="stop"; return 0
   fi
@@ -1067,7 +1075,7 @@ vd_home_for() {
 # =================================================================================================================
 start_menu() {
   local zipfor="VIctory, foxhound, Ocean Drive and darner"
-  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid"
+  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna, MiniXS and bandaid"
   SAID_FOR=1
   say " This zip is for $zipfor."
   say " Close the game first. Nothing is changed until you say yes."
@@ -1122,7 +1130,7 @@ vd_flow() {
   n="${#VDC[@]}"
   if [ "$n" -eq 0 ]; then
     say " Couldn't find VIctory's or darner's folder in a Wine prefix yet (a layer makes it the first time it runs)."
-    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna or bandaid? Download the larp zip instead."
+    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna or bandaid? Download the larp zip instead."
     say " Playing under MiniXS? Run:  bash install.sh minixs"
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again (a layer that is running is found by itself). Or:"
@@ -1243,7 +1251,7 @@ minixs_given() {
 # ---- larp zip ---------------------------------------------------------------------------------------------------------
 larp_flow() {
   local i n k pick P
-  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid."; say ""; fi
+  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna, MiniXS and bandaid."; say ""; fi
   if [ "$MODE" = "paste" ]; then larp_ask; return; fi
   if [ -n "$WANT" ]; then
     P="$(clean_path "$WANT")"
@@ -1251,19 +1259,19 @@ larp_flow() {
     if is_larp "$P"; then install_any "$LARP"; return; fi
     if is_vodka "$P"; then install_any "$VODKA"; return; fi
     if is_bandaid "$P"; then install_any "$BANDAID"; return; fi
-    say " \"$P\" isn't larp's, Vodka's or bandaid's folder: there's no bin/larp.exe (runtime/bin/larp.exe"
-    say " for Nerr), vodka.exe or target/release/bandaid.exe in it. For MiniXS, run:  bash install.sh minixs"
+    say " \"$P\" isn't larp's, Crown's/Vodka's or bandaid's folder: there's no bin/larp.exe (runtime/bin/larp.exe"
+    say " for Nerr), crown.exe/vodka.exe or target/release/bandaid.exe in it. For MiniXS, run:  bash install.sh minixs"
     RC=1; return
   fi
   # Extracted into larp's or Vodka's folder, or into a folder inside it?
   if is_larp "$SRC" || is_larp "$SRC/.."; then larp_confirm "$LARP" "This zip was extracted into"; return; fi
   if is_vodka "$SRC" || is_vodka "$SRC/.."; then larp_confirm "$VODKA" "This zip was extracted into"; return; fi
-  say " Looking for larp, Nerr, Vodka, vodka-rdna, MiniXS and bandaid..."
+  say " Looking for larp, Nerr, Crown/Vodka, vodka-rdna, MiniXS and bandaid..."
   find_larp_cands
   say ""
   n="${#CAND[@]}"
   if [ "$n" -eq 0 ]; then
-    say " Couldn't find larp's, Nerr's, Vodka's, MiniXS's or bandaid's folder by itself."
+    say " Couldn't find larp's, Nerr's, Crown's/Vodka's, MiniXS's or bandaid's folder by itself."
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again and press 1 (a layer that is running is found"
     say " by itself). Or show it where your game is:"
@@ -1277,7 +1285,7 @@ larp_flow() {
     say "   [$((i + 1))] $KIND: \"${CAND[$i]}\""
   done
   if [ -n "$YES" ]; then
-    say " Name the folder to use:  bash install.sh -y \"/path/to/larp\"   (or Nerr's, or Vodka's)"
+    say " Name the folder to use:  bash install.sh -y \"/path/to/larp\"   (or Nerr's, or Crown's/Vodka's)"
     RC=1; return
   fi
   [ "$n" -gt 9 ] && say "   ... and $((n - 9)) more ([A] installs into those too; [O] to name one)"
@@ -1309,7 +1317,7 @@ larp_ask() {
     say "   larp, GIMZZY's build, larp-amd   the folder with a \"bin\" folder and series-x.cmd (play.cmd in"
     say "                                    GIMZZY's build), or larp's Linux package folder"
     say "   Nerr                             the Nerr folder (with Nerr Launcher.exe)"
-    say "   Vodka                            the folder with vodka.exe and vodka-launcher.exe"
+    say "   Crown                            the folder with crown.exe (current builds: vodka.exe / vodka-launcher.exe)"
     say "   MiniXS                           the folder with MiniXS.exe, or just type: minixs"
     say "   bandaid                          its folder (the one with series-x.cmd and target)"
     say ""
@@ -1328,7 +1336,7 @@ larp_ask() {
       say " Kerosene-$VER-victory-darner.zip: extract it and run its install.sh."
       RC=1; return
     fi
-    say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), vodka.exe, MiniXS.exe or"
+    say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), crown.exe/vodka.exe, MiniXS.exe or"
     say " target/release/bandaid.exe in \"$P\"."
     say " Paste the folder you start the game from."
   done
@@ -1352,7 +1360,7 @@ install_any() {
   esac
   kind "$1"
   case "$KIND" in
-    Vodka|vodka-rdna) install_vodka "$1" ;;
+    Vodka|vodka-rdna|Crown) install_vodka "$1" ;;
     MiniXS) MINIXS_EXE_DIR=""; install_minixs "$1" ;;
     bandaid|"larp (built from source)") install_bandaid "$1" ;;
     *) install_larp "$1" ;;

@@ -1,2 +1,19 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+
+# Binaries must never be line-ending normalised or treated as text.
+*.dll binary
+*.exe binary
+*.asi binary
+*.dxil binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.gz binary
+*.cab binary
+*.7z binary
+
+# Shell scripts are executed on Linux/WSL and must stay LF.
+*.sh text eol=lf

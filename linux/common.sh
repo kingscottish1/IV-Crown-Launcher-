@@ -2,7 +2,7 @@
 # Shared by run.sh and setup.sh. Adapted from XiRIseven's #204 and LarpCity.
 # shellcheck shell=bash
 
-die() { printf 'VODKA: %s\n' "$*" >&2; exit 1; }
+die() { printf 'CROWN: %s\n' "$*" >&2; exit 1; }
 
 linux_path() {
     local path
@@ -34,7 +34,7 @@ state_path() {
 layout() {
     local target candidate
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-    if [[ -f $root/vodka.exe ]]; then
+    if [[ -f $root/crown.exe || -f $root/vodka.exe ]]; then
         bin=$root
         shaders=$root/shader-replace
     else
@@ -49,17 +49,25 @@ layout() {
         shaders=$LARP_SHADER_REPLACE
     fi
     shaders=$(linux_path "$shaders")
-    [[ -f $bin/vodka.exe && -r $bin/vodka.exe ]] ||
-        die "Missing $bin/vodka.exe. Extract the complete portable ZIP or build with bash linux/build.sh."
-    if [[ -n ${VODKA_EXPECTED_CORE:-} ]]; then
-        [[ $bin/vodka.exe == "$VODKA_EXPECTED_CORE" && ! -L $bin/vodka.exe ]] ||
+    # Current binaries still ship as vodka.exe (the launcher hardcodes that
+    # name); accept a future crown.exe first so a recompiled core drops in.
+    if [[ -f $bin/crown.exe && -r $bin/crown.exe ]]; then
+        core_path=$bin/crown.exe
+    elif [[ -f $bin/vodka.exe && -r $bin/vodka.exe ]]; then
+        core_path=$bin/vodka.exe
+    else
+        die "Missing $bin/crown.exe (legacy: vodka.exe). Extract the complete portable ZIP."
+    fi
+    expected_core=${CROWN_EXPECTED_CORE:-${VODKA_EXPECTED_CORE:-}}
+    if [[ -n $expected_core ]]; then
+        [[ $core_path == "$expected_core" && ! -L $core_path ]] ||
             die 'The selected runtime changed. Check the installation.'
     fi
     compiler=$bin/d3dcompiler_47.dll
     for candidate in "$bin"/[dD]3[dD][cC][oO][mM][pP][iI][lL][eE][rR]_47.[dD][lL][lL]; do
         [[ -e $candidate || -L $candidate ]] || continue
         [[ ! -e $compiler || $compiler -ef $candidate ]] ||
-            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean VODKA folder."
+            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean Crown folder."
         compiler=$candidate
     done
     compiler_sha=3e56c1a0867aa04cbca948b3664fcac5d51275865cd044a45a3fd6ce636ee914
@@ -72,7 +80,7 @@ matches_hash() {
     [[ ${digest%% *} == "$2" ]]
 }
 
-# HadesX23 (VODKA #1103) recommends GE-Proton 11-16 or newer. Compare
+# HadesX23 (upstream #1103) recommends GE-Proton 11-16 or newer. Compare
 # versions across all Steam installs before choosing a fallback.
 find_proton() {
     local steam candidate name major minor patch best_major=-1 best_minor=-1 best_patch=0
@@ -114,10 +122,10 @@ find_proton() {
         linux_path "$best"
     elif [[ -n $best || -n $unversioned ]]; then
         candidate=${best:-$unversioned}
-        printf 'VODKA: Using %s. Prefer GE-Proton 11-16 or later.\n' "${candidate##*/}" >&2
+        printf 'CROWN: Using %s. Prefer GE-Proton 11-16 or later.\n' "${candidate##*/}" >&2
         linux_path "$candidate"
     elif [[ -n $experimental ]]; then
-        printf 'VODKA: Using Proton - Experimental. If launch hangs, install GE-Proton 11-16 or later or set PROTONPATH.\n' >&2
+        printf 'CROWN: Using Proton - Experimental. If launch hangs, install GE-Proton 11-16 or later or set PROTONPATH.\n' >&2
         linux_path "$experimental"
     else
         die 'Install GE-Proton or Proton Experimental and set PROTONPATH to its directory.'
@@ -142,7 +150,7 @@ check_wine_dll() {
     [[ -f $dll ]] || dll=$WINEPREFIX/drive_c/windows/system32/$1.dll
     if [[ ! -f $dll || ! -s $dll || ! -r $dll ]] || ! is_x64_pe "$dll" 2>/dev/null ||
         dd if="$dll" bs=16 skip=4 count=1 status=none | LC_ALL=C grep -aqFx 'Wine builtin DLL'; then
-        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside vodka.exe."
+        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside crown.exe/vodka.exe."
     fi
 }
 
@@ -151,10 +159,19 @@ runner_paths() {
     [[ ${HOME:-} == /* ]] || die 'Set HOME to an absolute Linux path.'
     [[ ${XDG_DATA_HOME:-} == /* ]] || XDG_DATA_HOME=$HOME/.local/share
     [[ ${XDG_CACHE_HOME:-} == /* ]] || XDG_CACHE_HOME=$HOME/.cache
-    base=$XDG_DATA_HOME/vodka
+    # New installs use crown; existing vodka directories are honoured so
+    # saves/prefixes don't appear to vanish after the rebrand.
+    base=$XDG_DATA_HOME/crown
+    if [[ ! -d $base && -d $XDG_DATA_HOME/vodka ]]; then
+        base=$XDG_DATA_HOME/vodka
+    fi
     data=$(state_path "${LARP_LINUX_DATA:-${LARP_DATA_DIR:-$base/data}}")
-    cache=$(state_path "${LARP_LINUX_CACHE:-${LARP_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/vodka}}")
-    runner=${VODKA_RUNNER:-proton}
+    cache_dir=$XDG_CACHE_HOME/crown
+    if [[ ! -d $cache_dir && -d $XDG_CACHE_HOME/vodka ]]; then
+        cache_dir=$XDG_CACHE_HOME/vodka
+    fi
+    cache=$(state_path "${LARP_LINUX_CACHE:-${LARP_CACHE_DIR:-$cache_dir}}")
+    runner=${CROWN_RUNNER:-${VODKA_RUNNER:-proton}}
     WINEPREFIX=$(state_path "${WINEPREFIX:-$base/$runner}")
     export WINEPREFIX
     [[ $data/ != "$cache/"* && $cache/ != "$data/"* ]] ||
@@ -179,7 +196,7 @@ runner_paths() {
             check_wine_dll d3d12core
             check_wine_dll dxgi
             ;;
-        *) die 'VODKA_RUNNER must be proton or wine.' ;;
+        *) die 'CROWN_RUNNER must be proton or wine. (Legacy alias: VODKA_RUNNER.)' ;;
     esac
     command_path=$(realpath -s -- "$command_path")
 }
@@ -196,7 +213,7 @@ preflight() {
     done
     runner_paths
     if ! matches_hash "$compiler" "$compiler_sha"; then
-        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean VODKA folder."
+        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean Crown folder."
         matches_hash "$WINEPREFIX/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             matches_hash "$WINEPREFIX/pfx/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             die 'Missing Microsoft shader compiler. Run bash linux/setup.sh --install-compiler.'
