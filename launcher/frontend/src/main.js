@@ -131,6 +131,15 @@ async function init() {
     }
   });
 
+  $("prepareBtn").addEventListener("click", async () => {
+    try {
+      await save();
+      setStatus(await invoke("prepare_shaders", { settings: collect() }));
+      startLogTimer();
+    } catch (e) { setStatus("Prepare failed: " + e); }
+    refreshLog();
+  });
+
   els.stopBtn.addEventListener("click", async () => {
     stopLogTimer();
     try { setStatus(await invoke("stop_app")); }

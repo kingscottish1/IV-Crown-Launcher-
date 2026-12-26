@@ -150,18 +150,8 @@ fn save_settings(settings: Settings) -> Result<(), String> {
     fs::write(settings_path(), text).map_err(|e| format!("settings write: {e}"))
 }
 
-#[tauri::command]
-fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
-    let core = find_core(&settings.core_override).ok_or(
-        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
-         beside this launcher — or set a core override.",
-    )?;
-
-    let mut game = settings
-        .game_path
-        .trim()
-        .trim_matches('"')
-        .to_string();
+fn resolve_game_file(settings: &Settings) -> Result<PathBuf, String> {
+    let mut game = settings.game_path.trim().trim_matches('"').to_string();
     if game.is_empty() {
         if let Ok(v) = std::env::var("LARP_GAME_EXE") {
             game = v.trim().trim_matches('"').to_string();
@@ -183,6 +173,42 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
             game_file.display()
         ));
     }
+    Ok(game_file)
+}
+
+fn apply_env(cmd: &mut Command, settings: &Settings, include_pacing: bool) {
+    if !settings.resolution.trim().is_empty() {
+        cmd.env("LARP_RESOLUTION", settings.resolution.trim());
+    }
+    if !settings.frame_rate.trim().is_empty() {
+        cmd.env("LARP_FRAME_RATE", settings.frame_rate.trim());
+    }
+    if include_pacing && !settings.frame_pacing {
+        cmd.env("LARP_FRAME_PACING", "0");
+    }
+}
+
+fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
+    let out = fs::File::create(log_path()).map_err(|e| format!("log create: {e}"))?;
+    let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
+    hide_console(cmd);
+    let child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
+    let pid = child.id();
+    *state.child_pid.lock().unwrap() = Some(pid);
+    Ok(pid)
+}
+
+#[tauri::command]
+fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
+    let core = find_core(&settings.core_override).ok_or(
+        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
+         beside this launcher — or set a core override.",
+    )?;
+
+    let game_file = resolve_game_file(&settings)?;
 
     let mut cmd = Command::new(&core);
     cmd.arg("run").arg(&game_file).arg("--execute");
@@ -196,31 +222,38 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
         }
         _ => {}
     }
-    if !settings.resolution.trim().is_empty() {
-        cmd.env("LARP_RESOLUTION", settings.resolution.trim());
-    }
-    if !settings.frame_rate.trim().is_empty() {
-        cmd.env("LARP_FRAME_RATE", settings.frame_rate.trim());
-    }
-    if !settings.frame_pacing {
-        cmd.env("LARP_FRAME_PACING", "0");
-    }
+    apply_env(&mut cmd, &settings, true);
 
-    let log = log_path();
-    let out = fs::File::create(&log).map_err(|e| format!("log create: {e}"))?;
-    let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::from(out))
-        .stderr(Stdio::from(err));
-    hide_console(&mut cmd);
-
-    let child = cmd.spawn().map_err(|e| format!("launch failed: {e}"))?;
-    let pid = child.id();
-    *state.child_pid.lock().unwrap() = Some(pid);
+    let pid = spawn_to_log(&mut cmd, &state)?;
     Ok(format!(
         "Launched core pid {pid} ({}) — output: {}",
         core.display(),
-        log.display()
+        log_path().display()
+    ))
+}
+
+#[tauri::command]
+fn prepare_shaders(
+    state: tauri::State<'_, AppState>,
+    settings: Settings,
+) -> Result<String, String> {
+    let core = find_core(&settings.core_override).ok_or(
+        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
+         beside this launcher — or set a core override.",
+    )?;
+    let game_file = resolve_game_file(&settings)?;
+    let game_dir = game_file
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or("Could not determine the game folder.")?;
+    let mut cmd = Command::new(&core);
+    cmd.arg("prepare-shaders").arg(&game_dir).arg("--pipelines");
+    apply_env(&mut cmd, &settings, false);
+    let pid = spawn_to_log(&mut cmd, &state)?;
+    Ok(format!(
+        "Preparing shaders (pid {pid}) in {} — output: {}",
+        game_dir.display(),
+        log_path().display()
     ))
 }
 
@@ -536,7 +569,8 @@ fn main() {
             pick_core_exe,
             open_log_folder,
             find_game_candidates,
-            check_setup
+            check_setup,
+            prepare_shaders
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
