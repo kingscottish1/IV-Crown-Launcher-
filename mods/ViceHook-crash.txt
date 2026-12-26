@@ -1,0 +1,26 @@
+ViceHook crash report: the game stopped on an exception nothing handled.
+Time: 2026-12-23 13:11:10
+Exception: 0xC0000005 at 00007FFA359E250D
+In module: nvwgf2umx.dll+0x7E250D
+It wrote to address 0x8
+ViceHook: 0.28.1; game build 1794606036
+Plugins loaded: Kerosene.asi
+The last natives plugins called, newest last:
+  D1F0E9882BD42914 DOES_ENTITY_EXIST, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  32F80E5ECB9E97D7 IS_PED_SHOOTING, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  D1F0E9882BD42914 DOES_ENTITY_EXIST, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  D1F0E9882BD42914 DOES_ENTITY_EXIST, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  D1F0E9882BD42914 DOES_ENTITY_EXIST, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  AD6886E212DF34E0 IS_PLAYER_SWITCH_IN_PROGRESS, from Kerosene.asi
+  20D007B80AB8D37F IS_SCREEN_FADED_OUT, from Kerosene.asi
+  6471F11FF69D8A77 PLAYER_PED_ID, from Kerosene.asi
+  7D0DA88AD501AD08 IS_PED_RUNNING_MOBILE_PHONE_TASK, from Kerosene.asi
+
+Please attach this file and ViceHook.log to a bug report. The module named above is usually the one to report it to.
