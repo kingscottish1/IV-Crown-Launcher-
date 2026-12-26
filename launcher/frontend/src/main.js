@@ -67,6 +67,8 @@ function formatBytes(bytes) {
   return v.toFixed(1) + " " + units[i];
 }
 
+let lastCaches = [];
+
 async function refreshSetup() {
   try {
     const s = await invoke("setup_status", { coreOverride: els.coreOverride.value.trim() });
@@ -93,6 +95,7 @@ async function refreshSetup() {
   }
   try {
     const caches = await invoke("cache_sizes");
+    lastCaches = caches || [];
     $("cacheInfo").textContent = (caches || [])
       .map((c) => "Cache: " + formatBytes(c.bytes) + " — " + c.path)
       .join("\n");
@@ -274,6 +277,39 @@ async function init() {
     } catch (e) {
       els.configOut.textContent = String(e);
     }
+  });
+
+  let clearArmed = false;
+  let clearTimer = null;
+  $("clearCacheBtn").addEventListener("click", async () => {
+    const btn = $("clearCacheBtn");
+    if (!lastCaches.length) { setStatus("No shader cache found to clear."); return; }
+    if (!clearArmed) {
+      clearArmed = true;
+      btn.textContent = "Sure? Click again to clear";
+      btn.classList.add("arm");
+      clearTimer = setTimeout(() => {
+        clearArmed = false;
+        btn.textContent = "Clear shader cache";
+        btn.classList.remove("arm");
+      }, 5000);
+      return;
+    }
+    clearTimeout(clearTimer);
+    clearArmed = false;
+    btn.textContent = "Clear shader cache";
+    btn.classList.remove("arm");
+    try {
+      const notes = [];
+      for (const c of lastCaches) notes.push(await invoke("clear_cache", { path: c.path }));
+      setStatus(notes.join(" "));
+    } catch (e) { setStatus("Clear failed: " + e); }
+    refreshSetup();
+  });
+
+  $("openGameBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_game_folder", { settings: collect() })); }
+    catch (e) { setStatus("Open game folder failed: " + e); }
   });
 
   $("openLogBtn").addEventListener("click", async () => {

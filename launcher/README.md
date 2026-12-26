@@ -58,7 +58,10 @@ game, and every runtime folder beside the core in one report.
 (first run after a core/GPU change can take a while; progress lands
 in the same log and Stop cancels it).
 The **first-run checklist** card tracks core/game/runtime folders
-at a glance and shows shader-cache sizes.
+at a glance and shows shader-cache sizes. **Clear shader cache** empties
+the known cache dirs after a two-step confirm (the Rust side
+re-verifies the folder before deleting anything), and
+**Game folder** opens the title folder in Explorer.
 
 Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.

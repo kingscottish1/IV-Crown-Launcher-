@@ -16,7 +16,10 @@
       <section class="card">
         <div class="row between">
           <span class="label" style="margin: 0">First-run checklist</span>
-          <button id="refreshStatus" class="small">Refresh</button>
+          <span>
+            <button id="clearCacheBtn" class="small">Clear shader cache</button>
+            <button id="refreshStatus" class="small">Refresh</button>
+          </span>
         </div>
         <div id="setupList" class="hint">checking…</div>
         <div id="cacheInfo" class="hint"></div>
@@ -40,6 +43,7 @@
         <div class="hint">Your own copy of the title. Saved beside the launcher (crown-launcher.json).</div>
         <div class="row" style="margin-top:8px">
           <button id="findGameBtn" type="button">Find my game</button>
+          <button id="openGameBtn" type="button">Game folder</button>
           <span id="findOut" class="hint"></span>
         </div>
         <div id="gameCandidates"></div>
@@ -106,6 +110,17 @@
         <pre id="logOut" class="log">(no log yet — launch once)</pre>
         <pre id="configOut" class="log" hidden></pre>
       </section>
+
+      <details class="card">
+        <summary><strong>Tips: RTX 3060 + 16 GB (single stick)</strong></summary>
+        <ul class="tips">
+          <li>8 GB 3060: stay on the Low VRAM preset and keep frame generation off. 12 GB: FG is optional via F10 if the overlay shows spare VRAM.</li>
+          <li>Run <strong>Prepare shaders</strong> once after installing or updating, before you play — first-launch hitching is usually shader compilation.</li>
+          <li>Single-stick RAM is bandwidth-limited: close heavy browser tabs while playing and prefer a 60 FPS cap over uncapped.</li>
+          <li>Saves live in <code>%LOCALAPPDATA%\larp\data</code> (or a <code>data</code> folder beside the core in portable installs). Back them up before switching builds.</li>
+          <li>After GPU/driver changes, stale caches hitch: use <strong>Clear shader cache</strong>, then Prepare shaders again.</li>
+        </ul>
+      </details>
 
       <footer class="hint">
         Crown continues the abandoned VODKA fork of larp. Official downloads:

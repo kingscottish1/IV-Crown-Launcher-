@@ -649,8 +649,7 @@ fn dir_size(root: &Path) -> u64 {
     total
 }
 
-#[tauri::command]
-fn cache_sizes() -> Vec<CacheInfo> {
+fn cache_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(v) = std::env::var("LARP_CACHE_DIR") {
         if !v.trim().is_empty() {
@@ -666,6 +665,69 @@ fn cache_sizes() -> Vec<CacheInfo> {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         dirs.push(Path::new(&local).join("larp").join("cache"));
     }
+    dirs
+}
+
+/// Clears one known shader-cache directory (contents only). The path is
+/// re-checked against the same candidate list cache_sizes reports, so
+/// the UI can never aim this at an arbitrary folder.
+#[tauri::command]
+fn clear_cache(path: String) -> Result<String, String> {
+    let want = PathBuf::from(path.trim());
+    let canon_want = want
+        .canonicalize()
+        .map_err(|e| format!("cache path not found: {e}"))?;
+    let allowed: Vec<PathBuf> = cache_dirs()
+        .iter()
+        .filter_map(|d| d.canonicalize().ok())
+        .filter(|d| d.is_dir())
+        .collect();
+    if !allowed.iter().any(|d| d == &canon_want) {
+        return Err(
+            "Refusing to clear: that folder is not a known shader-cache directory.".into(),
+        );
+    }
+    // Safety rails: never the launcher folder itself, never a drive root.
+    let exe_canon = exe_dir().canonicalize().unwrap_or_else(|_| exe_dir());
+    if canon_want == exe_canon || canon_want.parent().is_none() {
+        return Err("Refusing to clear that folder.".into());
+    }
+    let freed = dir_size(&canon_want);
+    let entries: Vec<PathBuf> = fs::read_dir(&canon_want)
+        .map_err(|e| format!("read cache dir: {e}"))?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    let mut removed: usize = 0;
+    for entry in entries {
+        let result = if entry.is_dir() {
+            fs::remove_dir_all(&entry)
+        } else {
+            fs::remove_file(&entry)
+        };
+        result.map_err(|e| format!("clear {}: {e}", entry.display()))?;
+        removed += 1;
+    }
+    Ok(format!(
+        "Cleared {removed} item(s) from {} (freed about {freed} bytes).",
+        canon_want.display()
+    ))
+}
+
+#[tauri::command]
+fn open_game_folder(settings: Settings) -> Result<String, String> {
+    let game_file = resolve_game_file(&settings)?;
+    let dir = game_file
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or("Could not determine the game folder.")?;
+    open_folder(&dir)?;
+    Ok(format!("Opened {}", dir.display()))
+}
+
+#[tauri::command]
+fn cache_sizes() -> Vec<CacheInfo> {
+    let dirs = cache_dirs();
 
     let mut out: Vec<CacheInfo> = Vec::new();
     for dir in dirs {
@@ -705,7 +767,9 @@ fn main() {
             check_setup,
             prepare_shaders,
             setup_status,
-            cache_sizes
+            cache_sizes,
+            clear_cache,
+            open_game_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
