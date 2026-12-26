@@ -1,0 +1,76 @@
+# Crown launcher
+
+A fresh, lightweight launcher for Crown, built from scratch around the
+existing core (`crown.exe`, or the currently shipped `vodka.exe`) and
+everything already in this repository (runtime DLLs, `dlss-int8/`,
+`scripts/get-runtimes.ps1`, Kerosene mods).
+
+Design goals, aimed at an RTX 3060 with a single 16 GB RAM stick:
+
+- **Tiny idle footprint.** Tauri (Rust shell + system WebView2) with a
+  vanilla HTML/CSS/JS frontend — no framework, no background workers,
+  no auto-updater. The launcher process sits at a few MB while idle;
+  your RAM/VRAM stays available for the game.
+- **Low-VRAM preset by default.** "RTX 3060 · Low VRAM" = Series S
+  console profile (`--console series-s`) at 1080p with a 60 FPS cap via
+  the documented `LARP_RESOLUTION` / `LARP_FRAME_RATE` variables.
+  Frame generation is **off** by default (it costs VRAM). On a 12 GB
+  3060 you may enable it in-game (F10 → Graphics); on an 8 GB card,
+  leave it off. The core has no documented launcher env var for frame
+  generation yet, so this launcher deliberately doesn't invent one.
+- **Core detection that matches the rebrand.** Looks for `crown.exe`
+  first, then the legacy `vodka.exe` beside the launcher (or a manual
+  override / `$CROWN_EXE`). Rename a copy of the core to `crown.exe`
+  any time — this launcher will prefer it.
+
+## Build it (Windows)
+
+Shortcut: double-click `build.ps1` in this folder — it checks for
+Rust/Node, installs npm dependencies if needed, runs the release
+build, and copies `crown-launcher.exe` to the repository root beside
+the core so you can run it immediately.
+
+You need: Rust (rustup), Node.js 20+, and the Microsoft Edge WebView2
+Runtime (preinstalled on Windows 11; install the Evergreen runtime on
+older systems).
+
+```powershell
+cd launcher
+npm install
+npm run tauri dev      # quick dev run
+npm run tauri build    # release build + NSIS installer under src-tauri\target\release\bundle\
+```
+
+The release binary is `crown-launcher.exe`. Copy it beside the core
+(`crown.exe` or `vodka.exe`) plus the runtime folders (`dlss/`,
+`dlss-int8/`, `fsr/`, `xess/`, `mfg/`, `streamline/`, `D3D12/`,
+`shader-replace/`) — or just drop it into an existing Crown folder
+and run it from there.
+
+Tip: drag the game executable (or a `crown.exe`/`vodka.exe` core)
+onto the window to fill the path. The Browse… buttons next to
+the fields open native file pickers.
+
+**Find my game** scans the usual folders/drives for
+`game_scarlett_master.exe`; **Check setup** verifies the core, the
+game, and every runtime folder beside the core in one report.
+**Prepare shaders** runs the core's `prepare-shaders --pipelines`
+(first run after a core/GPU change can take a while; progress lands
+in the same log and Stop cancels it).
+The **first-run checklist** card tracks core/game/runtime folders
+at a glance and shows shader-cache sizes. **Clear shader cache** empties
+the known cache dirs after a two-step confirm (the Rust side
+re-verifies the folder before deleting anything), and
+**Game folder** opens the title folder in Explorer.
+
+Settings are stored in `crown-launcher.json` beside the launcher;
+the last run's core output goes to `crown-last-run.log` beside it.
+"Repair runtimes" runs `scripts/get-runtimes.ps1` (SHA-256 +
+Authenticode verified) when found next to the launcher.
+
+## Status
+
+v1 scaffold. It has not been compiled yet — the agent sandbox has no
+Rust toolchain, so the first `tauri build` on a Windows machine is
+the real compile test. Expect small fix-ups on first build; please
+report what the compiler says.

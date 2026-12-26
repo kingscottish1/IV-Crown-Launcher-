@@ -1,0 +1,776 @@
+// Crown launcher — a deliberately small Tauri shell around the Crown core.
+//
+// The core ships today as `vodka.exe` (the old launcher hardcoded that name);
+// this launcher prefers a future `crown.exe` and falls back to `vodka.exe`,
+// so either binary works beside it today.
+//
+// Memory goals (RTX 3060 + 16 GB single-stick target machine):
+// - No background workers, updaters, or telemetry. When idle this process
+//   just waits on the UI event loop.
+// - Only documented core levers are passed through: the `--console` profile
+//   argument and the LARP_RESOLUTION / LARP_FRAME_RATE / LARP_FRAME_PACING
+//   environment variables (see the main README). Frame generation has no
+//   documented launcher env var yet, so the low-VRAM preset simply does not
+//   enable it — enable it in-game (F10) only with VRAM headroom.
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+struct Settings {
+    game_path: String,
+    core_override: String,
+    /// "3060-low-vram" (default) | "series-s" | "series-x" | "custom"
+    preset: String,
+    /// e.g. "1920x1080"; empty = core default.
+    resolution: String,
+    /// e.g. "60"; empty = no cap set by the launcher.
+    frame_rate: String,
+    /// Smooth frame pacing (core default: on).
+    frame_pacing: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            game_path: String::new(),
+            core_override: String::new(),
+            preset: "3060-low-vram".to_string(),
+            resolution: "1920x1080".to_string(),
+            frame_rate: "60".to_string(),
+            frame_pacing: true,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct CoreInfo {
+    found: bool,
+    path: String,
+    name: String,
+    /// True when the found core is the legacy-named vodka.exe.
+    legacy: bool,
+}
+
+struct AppState {
+    child_pid: Mutex<Option<u32>>,
+}
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn settings_path() -> PathBuf {
+    exe_dir().join("crown-launcher.json")
+}
+
+fn log_path() -> PathBuf {
+    exe_dir().join("crown-last-run.log")
+}
+
+/// First existing core candidate: explicit override, $CROWN_EXE, then
+/// crown.exe before legacy vodka.exe beside the launcher / in cwd.
+fn find_core(over: &str) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let over = over.trim();
+    if !over.is_empty() {
+        candidates.push(PathBuf::from(over));
+    }
+    if let Ok(v) = std::env::var("CROWN_EXE") {
+        if !v.trim().is_empty() {
+            candidates.push(PathBuf::from(v.trim()));
+        }
+    }
+    let dir = exe_dir();
+    for name in ["crown.exe", "vodka.exe"] {
+        candidates.push(dir.join(name));
+        candidates.push(dir.join("..").join(name));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for name in ["crown.exe", "vodka.exe"] {
+            candidates.push(cwd.join(name));
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+#[cfg(windows)]
+fn hide_console(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_cmd: &mut Command) {}
+
+#[tauri::command]
+fn get_core_info(core_override: String) -> CoreInfo {
+    match find_core(&core_override) {
+        Some(path) => {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            CoreInfo {
+                legacy: name.eq_ignore_ascii_case("vodka.exe"),
+                path: path.to_string_lossy().into_owned(),
+                name,
+                found: true,
+            }
+        }
+        None => CoreInfo {
+            found: false,
+            path: String::new(),
+            name: String::new(),
+            legacy: false,
+        },
+    }
+}
+
+#[tauri::command]
+fn load_settings() -> Settings {
+    fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn save_settings(settings: Settings) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&settings)
+        .map_err(|e| format!("settings serialise: {e}"))?;
+    fs::write(settings_path(), text).map_err(|e| format!("settings write: {e}"))
+}
+
+fn resolve_game_file(settings: &Settings) -> Result<PathBuf, String> {
+    let mut game = settings.game_path.trim().trim_matches('"').to_string();
+    if game.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game = v.trim().trim_matches('"').to_string();
+        }
+    }
+    if game.is_empty() {
+        return Err("Set the game executable path first (game_scarlett_master.exe).".into());
+    }
+    // Accept a folder too (the folder containing game_scarlett_master.exe).
+    let game_path = Path::new(&game);
+    let game_file = if game_path.is_dir() {
+        game_path.join("game_scarlett_master.exe")
+    } else {
+        game_path.to_path_buf()
+    };
+    if !game_file.is_file() {
+        return Err(format!(
+            "Game executable not found: {}",
+            game_file.display()
+        ));
+    }
+    Ok(game_file)
+}
+
+fn apply_env(cmd: &mut Command, settings: &Settings, include_pacing: bool) {
+    if !settings.resolution.trim().is_empty() {
+        cmd.env("LARP_RESOLUTION", settings.resolution.trim());
+    }
+    if !settings.frame_rate.trim().is_empty() {
+        cmd.env("LARP_FRAME_RATE", settings.frame_rate.trim());
+    }
+    if include_pacing && !settings.frame_pacing {
+        cmd.env("LARP_FRAME_PACING", "0");
+    }
+}
+
+fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
+    let out = fs::File::create(log_path()).map_err(|e| format!("log create: {e}"))?;
+    let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
+    hide_console(cmd);
+    let child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
+    let pid = child.id();
+    *state.child_pid.lock().unwrap() = Some(pid);
+    Ok(pid)
+}
+
+#[tauri::command]
+fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
+    let core = find_core(&settings.core_override).ok_or(
+        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
+         beside this launcher — or set a core override.",
+    )?;
+
+    let game_file = resolve_game_file(&settings)?;
+
+    let mut cmd = Command::new(&core);
+    cmd.arg("run").arg(&game_file).arg("--execute");
+    match settings.preset.as_str() {
+        // The 3060 low-VRAM preset rides on the Series S console profile.
+        "3060-low-vram" | "series-s" => {
+            cmd.arg("--console").arg("series-s");
+        }
+        "series-x" => {
+            cmd.arg("--console").arg("series-x");
+        }
+        _ => {}
+    }
+    apply_env(&mut cmd, &settings, true);
+
+    let pid = spawn_to_log(&mut cmd, &state)?;
+    Ok(format!(
+        "Launched core pid {pid} ({}) — output: {}",
+        core.display(),
+        log_path().display()
+    ))
+}
+
+#[tauri::command]
+fn prepare_shaders(
+    state: tauri::State<'_, AppState>,
+    settings: Settings,
+) -> Result<String, String> {
+    let core = find_core(&settings.core_override).ok_or(
+        "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
+         beside this launcher — or set a core override.",
+    )?;
+    let game_file = resolve_game_file(&settings)?;
+    let game_dir = game_file
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or("Could not determine the game folder.")?;
+    let mut cmd = Command::new(&core);
+    cmd.arg("prepare-shaders").arg(&game_dir).arg("--pipelines");
+    apply_env(&mut cmd, &settings, false);
+    let pid = spawn_to_log(&mut cmd, &state)?;
+    Ok(format!(
+        "Preparing shaders (pid {pid}) in {} — output: {}",
+        game_dir.display(),
+        log_path().display()
+    ))
+}
+
+#[tauri::command]
+fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let pid = state
+        .child_pid
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or("Nothing is running.")?;
+    kill_pid(pid)?;
+    Ok(format!("Stopped pid {pid}."))
+}
+
+#[tauri::command]
+fn read_log(lines: usize) -> String {
+    match fs::read_to_string(log_path()) {
+        Ok(text) => {
+            let all: Vec<&str> = text.lines().collect();
+            let start = all.len().saturating_sub(lines.max(1));
+            if all.is_empty() {
+                "(log is empty)".to_string()
+            } else {
+                all[start..].join("\n")
+            }
+        }
+        Err(_) => "(no log yet — launch the game once)".to_string(),
+    }
+}
+
+#[tauri::command]
+fn core_config(core_override: String) -> Result<String, String> {
+    let core = find_core(&core_override).ok_or("Crown core not found.")?;
+    let mut cmd = Command::new(&core);
+    cmd.arg("config");
+    hide_console(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("config failed: {e}"))?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !stderr.trim().is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    if text.trim().is_empty() {
+        text = format!("(core exited with status {})", out.status);
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+fn repair_runtimes() -> Result<String, String> {
+    let dir = exe_dir();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| dir.clone());
+    let candidates = [
+        dir.join("scripts").join("get-runtimes.ps1"),
+        dir.join("..").join("scripts").join("get-runtimes.ps1"),
+        cwd.join("scripts").join("get-runtimes.ps1"),
+    ];
+    let script = candidates
+        .iter()
+        .find(|p| p.is_file())
+        .ok_or("scripts/get-runtimes.ps1 not found beside the launcher.")?;
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script);
+    hide_console(&mut cmd);
+    cmd.spawn()
+        .map_err(|e| format!("repair failed to start: {e}"))?;
+    Ok("Runtime repair started in a PowerShell window.".to_string())
+}
+
+#[cfg(windows)]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    hide_console(&mut cmd);
+    cmd.status().map_err(|e| format!("stop failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    Command::new("kill")
+        .arg(pid.to_string())
+        .status()
+        .map_err(|e| format!("stop failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn open_folder(dir: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("explorer.exe");
+    cmd.arg(dir);
+    hide_console(&mut cmd);
+    cmd.spawn()
+        .map_err(|e| format!("open folder failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn open_folder(dir: &Path) -> Result<(), String> {
+    Command::new("xdg-open")
+        .arg(dir)
+        .spawn()
+        .map_err(|e| format!("open folder failed: {e}"))?;
+    Ok(())
+}
+
+fn pick_exe(title: &str) -> Result<String, String> {
+    let picked = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Executable", &["exe"])
+        .pick_file();
+    Ok(picked
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+fn pick_game_exe() -> Result<String, String> {
+    pick_exe("Select the game executable (game_scarlett_master.exe)")
+}
+
+#[tauri::command]
+fn pick_core_exe() -> Result<String, String> {
+    pick_exe("Select the Crown core (crown.exe)")
+}
+
+#[tauri::command]
+fn open_log_folder() -> Result<String, String> {
+    let dir = exe_dir();
+    open_folder(&dir)?;
+    Ok(format!("Opened {}", dir.display()))
+}
+
+fn exe_in(dir: &Path) -> Option<PathBuf> {
+    let direct = dir.join("game_scarlett_master.exe");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let nested = dir.join("game").join("game_scarlett_master.exe");
+    if nested.is_file() {
+        return Some(nested);
+    }
+    None
+}
+
+fn note_candidate(out: &mut Vec<String>, found: Option<PathBuf>) {
+    if let Some(p) = found {
+        let s = p.to_string_lossy().into_owned();
+        if !out.iter().any(|x| x == &s) {
+            out.push(s);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn drive_roots() -> Vec<PathBuf> {
+    (b'A'..=b'Z')
+        .map(|c| PathBuf::from(format!("{}:\\", c as char)))
+        .filter(|p| p.exists())
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn drive_roots() -> Vec<PathBuf> {
+    vec![PathBuf::from("/")]
+}
+
+/// Bounded scan for the game executable in the usual places: env var,
+/// beside/above the launcher, the working directory, and (Windows)
+/// drive roots plus common game-folder names, one directory deep.
+/// Keeps to a small budget of directory reads so it stays snappy.
+#[tauri::command]
+fn find_game_candidates() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut budget: usize = 600;
+
+    if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+        let p = PathBuf::from(v.trim().trim_matches('"'));
+        if p.is_file() {
+            note_candidate(&mut out, Some(p));
+        }
+    }
+
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let dir = exe_dir();
+    roots.push(dir.clone());
+    roots.push(dir.join(".."));
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    for root in &roots {
+        note_candidate(&mut out, exe_in(root));
+        if budget == 0 {
+            continue;
+        }
+        if let Ok(entries) = fs::read_dir(root) {
+            for entry in entries.flatten() {
+                budget = budget.saturating_sub(1);
+                let path = entry.path();
+                if path.is_dir() {
+                    note_candidate(&mut out, exe_in(&path));
+                }
+                if budget == 0 {
+                    break;
+                }
+            }
+        }
+    }
+
+    for root in drive_roots() {
+        note_candidate(&mut out, exe_in(&root));
+        for sub in ["Games", "Xbox Games", "XboxGames", "Game"] {
+            if budget == 0 {
+                break;
+            }
+            if let Ok(entries) = fs::read_dir(root.join(sub)) {
+                for entry in entries.flatten() {
+                    budget = budget.saturating_sub(1);
+                    let path = entry.path();
+                    if path.is_dir() {
+                        note_candidate(&mut out, exe_in(&path));
+                    }
+                    if budget == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    out
+}
+
+#[tauri::command]
+fn check_setup(core_override: String) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let core = find_core(&core_override);
+    let core_dir = match &core {
+        Some(p) => {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let legacy = if name.eq_ignore_ascii_case("vodka.exe") {
+                " (legacy name)"
+            } else {
+                ""
+            };
+            lines.push(format!("Core: {}{}", p.display(), legacy));
+            p.parent().map(|d| d.to_path_buf()).unwrap_or_else(exe_dir)
+        }
+        None => {
+            lines.push("Core: NOT FOUND (looked for crown.exe, then vodka.exe)".to_string());
+            exe_dir()
+        }
+    };
+
+    let settings = load_settings();
+    let mut game_text = settings.game_path.trim().to_string();
+    if game_text.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game_text = v.trim().to_string();
+        }
+    }
+    if !game_text.is_empty() && Path::new(&game_text).exists() {
+        lines.push(format!("Game: {game_text}"));
+    } else {
+        let found = find_game_candidates();
+        if let Some(first) = found.first() {
+            lines.push(format!("Game: not set — found candidate: {first}"));
+        } else {
+            lines.push("Game: NOT FOUND (use Browse or Find my game)".to_string());
+        }
+    }
+
+    lines.push("Runtime folders beside the core:".to_string());
+    for name in [
+        "dlss",
+        "dlss-int8",
+        "fsr",
+        "xess",
+        "mfg",
+        "streamline",
+        "D3D12",
+        "shader-replace",
+        "mods",
+    ] {
+        let mark = if core_dir.join(name).is_dir() { "OK " } else { "MISS" };
+        lines.push(format!("  [{mark}] {name}"));
+    }
+    lines.push(format!("Settings: {}", settings_path().display()));
+    lines.push(format!("Log: {}", log_path().display()));
+    lines.join("\n")
+}
+
+#[derive(Serialize)]
+struct SetupStatus {
+    core_found: bool,
+    core_path: String,
+    core_legacy: bool,
+    game_path: String,
+    game_candidates: Vec<String>,
+    missing_runtime: Vec<String>,
+}
+
+#[tauri::command]
+fn setup_status(core_override: String) -> SetupStatus {
+    let core = find_core(&core_override);
+    let (core_found, core_path, core_legacy, core_dir) = match &core {
+        Some(p) => {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (
+                true,
+                p.to_string_lossy().into_owned(),
+                name.eq_ignore_ascii_case("vodka.exe"),
+                p.parent().map(|d| d.to_path_buf()).unwrap_or_else(exe_dir),
+            )
+        }
+        None => (false, String::new(), false, exe_dir()),
+    };
+
+    let mut missing_runtime: Vec<String> = Vec::new();
+    for name in [
+        "dlss",
+        "dlss-int8",
+        "fsr",
+        "xess",
+        "mfg",
+        "streamline",
+        "D3D12",
+        "shader-replace",
+        "mods",
+    ] {
+        if !core_dir.join(name).is_dir() {
+            missing_runtime.push(name.to_string());
+        }
+    }
+
+    let settings = load_settings();
+    let mut game = settings.game_path.trim().trim_matches('"').to_string();
+    if game.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game = v.trim().trim_matches('"').to_string();
+        }
+    }
+    let (game_path, game_candidates) = if !game.is_empty() && Path::new(&game).exists() {
+        (game, Vec::new())
+    } else {
+        (String::new(), find_game_candidates())
+    };
+
+    SetupStatus {
+        core_found,
+        core_path,
+        core_legacy,
+        game_path,
+        game_candidates,
+        missing_runtime,
+    }
+}
+
+#[derive(Serialize)]
+struct CacheInfo {
+    path: String,
+    bytes: u64,
+}
+
+fn dir_size(root: &Path) -> u64 {
+    let mut total: u64 = 0;
+    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    let mut visited: usize = 0;
+    while let Some(dir) = stack.pop() {
+        if visited > 50_000 {
+            break;
+        }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                visited += 1;
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(md) = entry.metadata() {
+                    total += md.len();
+                }
+            }
+        }
+    }
+    total
+}
+
+fn cache_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(v) = std::env::var("LARP_CACHE_DIR") {
+        if !v.trim().is_empty() {
+            dirs.push(PathBuf::from(v.trim()));
+        }
+    }
+    if let Some(core) = find_core("") {
+        if let Some(parent) = core.parent() {
+            dirs.push(parent.join("cache"));
+        }
+    }
+    dirs.push(exe_dir().join("cache"));
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        dirs.push(Path::new(&local).join("larp").join("cache"));
+    }
+    dirs
+}
+
+/// Clears one known shader-cache directory (contents only). The path is
+/// re-checked against the same candidate list cache_sizes reports, so
+/// the UI can never aim this at an arbitrary folder.
+#[tauri::command]
+fn clear_cache(path: String) -> Result<String, String> {
+    let want = PathBuf::from(path.trim());
+    let canon_want = want
+        .canonicalize()
+        .map_err(|e| format!("cache path not found: {e}"))?;
+    let allowed: Vec<PathBuf> = cache_dirs()
+        .iter()
+        .filter_map(|d| d.canonicalize().ok())
+        .filter(|d| d.is_dir())
+        .collect();
+    if !allowed.iter().any(|d| d == &canon_want) {
+        return Err(
+            "Refusing to clear: that folder is not a known shader-cache directory.".into(),
+        );
+    }
+    // Safety rails: never the launcher folder itself, never a drive root.
+    let exe_canon = exe_dir().canonicalize().unwrap_or_else(|_| exe_dir());
+    if canon_want == exe_canon || canon_want.parent().is_none() {
+        return Err("Refusing to clear that folder.".into());
+    }
+    let freed = dir_size(&canon_want);
+    let entries: Vec<PathBuf> = fs::read_dir(&canon_want)
+        .map_err(|e| format!("read cache dir: {e}"))?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    let mut removed: usize = 0;
+    for entry in entries {
+        let result = if entry.is_dir() {
+            fs::remove_dir_all(&entry)
+        } else {
+            fs::remove_file(&entry)
+        };
+        result.map_err(|e| format!("clear {}: {e}", entry.display()))?;
+        removed += 1;
+    }
+    Ok(format!(
+        "Cleared {removed} item(s) from {} (freed about {freed} bytes).",
+        canon_want.display()
+    ))
+}
+
+#[tauri::command]
+fn open_game_folder(settings: Settings) -> Result<String, String> {
+    let game_file = resolve_game_file(&settings)?;
+    let dir = game_file
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or("Could not determine the game folder.")?;
+    open_folder(&dir)?;
+    Ok(format!("Opened {}", dir.display()))
+}
+
+#[tauri::command]
+fn cache_sizes() -> Vec<CacheInfo> {
+    let dirs = cache_dirs();
+
+    let mut out: Vec<CacheInfo> = Vec::new();
+    for dir in dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        let text = dir.to_string_lossy().into_owned();
+        if out.iter().any(|c| c.path == text) {
+            continue;
+        }
+        out.push(CacheInfo {
+            bytes: dir_size(&dir),
+            path: text,
+        });
+    }
+    out
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(AppState {
+            child_pid: Mutex::new(None),
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_core_info,
+            load_settings,
+            save_settings,
+            launch,
+            stop_app,
+            read_log,
+            core_config,
+            repair_runtimes,
+            pick_game_exe,
+            pick_core_exe,
+            open_log_folder,
+            find_game_candidates,
+            check_setup,
+            prepare_shaders,
+            setup_status,
+            cache_sizes,
+            clear_cache,
+            open_game_folder
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the Crown launcher");
+}

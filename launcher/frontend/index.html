@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crown</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>👑 Crown</h1>
+        <p class="sub">Lightweight launcher · built for low VRAM / low RAM systems</p>
+      </header>
+
+      <section class="card">
+        <div class="row between">
+          <span class="label" style="margin: 0">First-run checklist</span>
+          <span>
+            <button id="clearCacheBtn" class="small">Clear shader cache</button>
+            <button id="refreshStatus" class="small">Refresh</button>
+          </span>
+        </div>
+        <div id="setupList" class="hint">checking…</div>
+        <div id="cacheInfo" class="hint"></div>
+      </section>
+
+      <section class="card" id="coreCard">
+        <div class="row between">
+          <span class="label">Core</span>
+          <span id="coreStatus" class="status">checking…</span>
+        </div>
+        <div class="hint" id="corePath"></div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="gamePath">Game executable</label>
+        <div class="pathrow">
+          <input id="gamePath" type="text" spellcheck="false"
+                 placeholder="C:\Games\Your Title\game_scarlett_master.exe" />
+          <button id="pickGameBtn" type="button">Browse…</button>
+        </div>
+        <div class="hint">Your own copy of the title. Saved beside the launcher (crown-launcher.json).</div>
+        <div class="row" style="margin-top:8px">
+          <button id="findGameBtn" type="button">Find my game</button>
+          <button id="openGameBtn" type="button">Game folder</button>
+          <span id="findOut" class="hint"></span>
+        </div>
+        <div id="gameCandidates"></div>
+
+        <label class="label" for="coreOverride">Core override (optional)</label>
+        <div class="pathrow">
+          <input id="coreOverride" type="text" spellcheck="false"
+                 placeholder="Leave empty: crown.exe first, then legacy vodka.exe" />
+          <button id="pickCoreBtn" type="button">Browse…</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="grid">
+          <div>
+            <label class="label" for="preset">Preset</label>
+            <select id="preset">
+              <option value="3060-low-vram">RTX 3060 · Low VRAM (recommended)</option>
+              <option value="series-s">Series S profile</option>
+              <option value="series-x">Series X profile</option>
+              <option value="custom">Custom (no console profile)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="resolution">Resolution</label>
+            <input id="resolution" type="text" spellcheck="false" placeholder="core default" />
+          </div>
+          <div>
+            <label class="label" for="frameRate">FPS cap</label>
+            <input id="frameRate" type="text" spellcheck="false" placeholder="unlimited" />
+          </div>
+        </div>
+        <label class="check">
+          <input id="pacing" type="checkbox" checked />
+          Smooth frame pacing (on = steadier frames, slight input delay)
+        </label>
+        <div class="hint" id="presetHint"></div>
+        <div class="hint">
+          Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
+          VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays
+          off by default (it costs VRAM) — enable it in-game via F10 → Graphics
+          if your card has headroom (3060 12 GB: optional; 8 GB: leave off).
+        </div>
+      </section>
+
+      <section class="card actions">
+        <button id="launchBtn" class="primary">▶ Launch game</button>
+        <button id="stopBtn">Stop</button>
+        <button id="repairBtn">Repair runtimes</button>
+        <button id="prepareBtn">Prepare shaders</button>
+        <button id="checkBtn">Check setup</button>
+        <button id="configBtn">Paths</button>
+        <span id="statusLine" class="hint"></span>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <span class="label">Last run log</span>
+          <span>
+            <button id="openLogBtn" class="small">Folder</button>
+            <button id="refreshLog" class="small">Refresh</button>
+          </span>
+        </div>
+        <pre id="logOut" class="log">(no log yet — launch once)</pre>
+        <pre id="configOut" class="log" hidden></pre>
+      </section>
+
+      <details class="card">
+        <summary><strong>Tips: RTX 3060 + 16 GB (single stick)</strong></summary>
+        <ul class="tips">
+          <li>8 GB 3060: stay on the Low VRAM preset and keep frame generation off. 12 GB: FG is optional via F10 if the overlay shows spare VRAM.</li>
+          <li>Run <strong>Prepare shaders</strong> once after installing or updating, before you play — first-launch hitching is usually shader compilation.</li>
+          <li>Single-stick RAM is bandwidth-limited: close heavy browser tabs while playing and prefer a 60 FPS cap over uncapped.</li>
+          <li>Saves live in <code>%LOCALAPPDATA%\larp\data</code> (or a <code>data</code> folder beside the core in portable installs). Back them up before switching builds.</li>
+          <li>After GPU/driver changes, stale caches hitch: use <strong>Clear shader cache</strong>, then Prepare shaders again.</li>
+        </ul>
+      </details>
+
+      <footer class="hint">
+        Crown continues the abandoned VODKA fork of larp. Official downloads:
+        this repository's Releases — always verify SHA256SUMS.txt.
+      </footer>
+    </main>
+    <script src="./src/main.js" defer></script>
+  </body>
+</html>

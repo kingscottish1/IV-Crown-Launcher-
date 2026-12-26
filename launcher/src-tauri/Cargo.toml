@@ -1,0 +1,18 @@
+[package]
+name = "crown-launcher"
+version = "0.1.0"
+description = "Crown launcher — lightweight Tauri shell for the Crown core"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+
+[profile.release]
+strip = true
+opt-level = 3

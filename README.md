@@ -364,6 +364,8 @@ Until the build pipeline is restored, you can still:
   .\scripts\get-runtimes.ps1
   ```
 
+- Build the experimental Crown launcher scaffold (low-memory Tauri shell, crown.exe-first core detection): see [launcher/README.md](launcher/README.md).
+
 - Run the offline Linux wrapper tests:
 
   ```bash
