@@ -232,21 +232,7 @@ fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
         .unwrap()
         .take()
         .ok_or("Nothing is running.")?;
-    #[cfg(windows)]
-    {
-        let mut cmd = Command::new("taskkill");
-        cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
-        hide_console(&mut cmd);
-        cmd.status()
-            .map_err(|e| format!("stop failed: {e}"))?;
-    }
-    #[cfg(not(windows))]
-    {
-        Command::new("kill")
-            .arg(pid.to_string())
-            .status()
-            .map_err(|e| format!("stop failed: {e}"))?;
-    }
+    kill_pid(pid)?;
     Ok(format!("Stopped pid {pid}."))
 }
 
@@ -309,6 +295,70 @@ fn repair_runtimes() -> Result<String, String> {
     Ok("Runtime repair started in a PowerShell window.".to_string())
 }
 
+#[cfg(windows)]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    hide_console(&mut cmd);
+    cmd.status().map_err(|e| format!("stop failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    Command::new("kill")
+        .arg(pid.to_string())
+        .status()
+        .map_err(|e| format!("stop failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn open_folder(dir: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("explorer.exe");
+    cmd.arg(dir);
+    hide_console(&mut cmd);
+    cmd.spawn()
+        .map_err(|e| format!("open folder failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn open_folder(dir: &Path) -> Result<(), String> {
+    Command::new("xdg-open")
+        .arg(dir)
+        .spawn()
+        .map_err(|e| format!("open folder failed: {e}"))?;
+    Ok(())
+}
+
+fn pick_exe(title: &str) -> Result<String, String> {
+    let picked = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Executable", &["exe"])
+        .pick_file();
+    Ok(picked
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+fn pick_game_exe() -> Result<String, String> {
+    pick_exe("Select the game executable (game_scarlett_master.exe)")
+}
+
+#[tauri::command]
+fn pick_core_exe() -> Result<String, String> {
+    pick_exe("Select the Crown core (crown.exe)")
+}
+
+#[tauri::command]
+fn open_log_folder() -> Result<String, String> {
+    let dir = exe_dir();
+    open_folder(&dir)?;
+    Ok(format!("Opened {}", dir.display()))
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -322,7 +372,10 @@ fn main() {
             stop_app,
             read_log,
             core_config,
-            repair_runtimes
+            repair_runtimes,
+            pick_game_exe,
+            pick_core_exe,
+            open_log_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

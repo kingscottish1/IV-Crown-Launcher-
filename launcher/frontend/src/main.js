@@ -137,6 +137,37 @@ async function init() {
 
   $("refreshLog").addEventListener("click", refreshLog);
 
+  ["preset", "resolution", "frameRate", "pacing"].forEach((id) =>
+    $(id).addEventListener("change", save)
+  );
+
+  $("pickGameBtn").addEventListener("click", async () => {
+    try {
+      const picked = await invoke("pick_game_exe");
+      if (picked) {
+        els.gamePath.value = picked;
+        await save();
+        setStatus("Game: " + picked);
+      }
+    } catch (e) { setStatus("Browse failed: " + e); }
+  });
+
+  $("pickCoreBtn").addEventListener("click", async () => {
+    try {
+      const picked = await invoke("pick_core_exe");
+      if (picked) {
+        els.coreOverride.value = picked;
+        await refreshCore();
+        await save();
+      }
+    } catch (e) { setStatus("Browse failed: " + e); }
+  });
+
+  $("openLogBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_log_folder")); }
+    catch (e) { setStatus("Open folder failed: " + e); }
+  });
+
   // Drag & drop: drop the game .exe (or a core .exe) anywhere on the window.
   try {
     await window.__TAURI__.event.listen("tauri://drag-drop", async (event) => {

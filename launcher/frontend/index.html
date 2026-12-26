@@ -23,13 +23,19 @@
 
       <section class="card">
         <label class="label" for="gamePath">Game executable</label>
-        <input id="gamePath" type="text" spellcheck="false"
-               placeholder="C:\Games\Your Title\game_scarlett_master.exe" />
+        <div class="pathrow">
+          <input id="gamePath" type="text" spellcheck="false"
+                 placeholder="C:\Games\Your Title\game_scarlett_master.exe" />
+          <button id="pickGameBtn" type="button">Browse…</button>
+        </div>
         <div class="hint">Your own copy of the title. Saved beside the launcher (crown-launcher.json).</div>
 
         <label class="label" for="coreOverride">Core override (optional)</label>
-        <input id="coreOverride" type="text" spellcheck="false"
-               placeholder="Leave empty: crown.exe first, then legacy vodka.exe" />
+        <div class="pathrow">
+          <input id="coreOverride" type="text" spellcheck="false"
+                 placeholder="Leave empty: crown.exe first, then legacy vodka.exe" />
+          <button id="pickCoreBtn" type="button">Browse…</button>
+        </div>
       </section>
 
       <section class="card">
@@ -75,7 +81,10 @@
       <section class="card">
         <div class="row between">
           <span class="label">Last run log</span>
-          <button id="refreshLog" class="small">Refresh</button>
+          <span>
+            <button id="openLogBtn" class="small">Folder</button>
+            <button id="refreshLog" class="small">Refresh</button>
+          </span>
         </div>
         <pre id="logOut" class="log">(no log yet — launch once)</pre>
         <pre id="configOut" class="log" hidden></pre>

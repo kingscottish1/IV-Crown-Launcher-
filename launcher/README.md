@@ -48,7 +48,8 @@ The release binary is `crown-launcher.exe`. Copy it beside the core
 and run it from there.
 
 Tip: drag the game executable (or a `crown.exe`/`vodka.exe` core)
-onto the window to fill the path.
+onto the window to fill the path. The Browse… buttons next to
+the fields open native file pickers.
 
 Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.

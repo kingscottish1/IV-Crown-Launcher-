@@ -45,6 +45,8 @@ input[type="text"], select {
   font: inherit;
 }
 .grid { display: grid; grid-template-columns: 1.4fr 1fr .8fr; gap: 12px; }
+.pathrow { display: flex; gap: 8px; align-items: center; }
+.pathrow input { flex: 1; }
 .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 button {
