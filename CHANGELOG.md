@@ -1,5 +1,17 @@
 # Changelog
 
+## Crown continuation — rebrand and repo hygiene
+
+Crown is the community continuation of the abandoned VODKA fork of `larp`, maintained at [github.com/kingscottish1/Crown-Vodka-main](https://github.com/kingscottish1/Crown-Vodka-main). Historical entries below are unchanged: their upstream issue/PR links, credits and benchmark labels are provenance for the work they describe. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and kept.
+
+- **Rebrand to Crown.** Product name, docs and launcher-facing messages now say Crown. The retired upstream website/chat/donation links (vodka.build, Fluxer, Ko-fi) are removed; get Crown only from this repository's Releases and verify `SHA256SUMS.txt`.
+- **Legacy internal names kept for compatibility.** Current binaries still ship as `vodka.exe`/`vodka-launcher.exe` (the launcher hardcodes `vodka.exe` as its core) and still read `LARP_*` variables and `%LOCALAPPDATA%\larp\`; release asset names keep their legacy spelling until the Crown build pipeline is restored (see `docs/DEVELOPING.md`).
+- **Linux scripts accept Crown first.** `CROWN_RUNNER` replaces `VODKA_RUNNER` (old name still accepted), `crown.exe` is preferred over legacy `vodka.exe`, and new installs use `~/.local/share/crown` / `~/.cache/crown` while existing `vodka` directories are honoured. Log/error prefixes now read `CROWN:`.
+- **Kerosene installer** (shell) also recognises a `crown.exe` core.
+- **Repo hygiene.** Added `.gitignore` (runtime logs, MFG status file, crash dumps, backups and installer locks are no longer tracked) and fixed `.gitattributes` so DLL/EXE/ASI/DXIL/image binaries are never line-ending normalised.
+- **Docs.** Added `docs/DEVELOPING.md`, `shader-replace/README.md`, `CONTRIBUTING.md` and `SECURITY.md`; fixed README references to non-existent files and the incorrect claim that this checkout contains no SDK binaries.
+
+
 ## 0.9.1 - Raw reflections, faster driving streaming, road and shadow fixes
 
 ⚠️ AMD Radeon support is experimental (RDNA 2 or newer). Even high-end GPUs may crash, show missing textures or fail to start. Start with FSR and frame generation off.

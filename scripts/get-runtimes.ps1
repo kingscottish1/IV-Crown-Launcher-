@@ -2,7 +2,7 @@
 .SYNOPSIS
 Downloads and verifies the Windows x64 runtimes from their publishers.
 .PARAMETER Destination
-Directory containing vodka.exe. Defaults to the parent of the scripts directory.
+Directory containing crown.exe (current builds ship the core as legacy vodka.exe). Defaults to the parent of the scripts directory.
 .PARAMETER Components
 Runtimes to install as an array or comma-separated list.
 Defaults to D3D12, DLSS, Streamline, MFG, FSR, XeSS, and SDL3.
@@ -72,6 +72,9 @@ $runtimes = @{
             (New-RuntimeFile 'nvngx_dlssd.dll' 'b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee')
         )
     }
+    # TODO(Crown): mirror nvngx_latewarp.dll under the Crown org. This still
+    # downloads from the abandoned upstream author's vodka-runtimes release; the
+    # pinned SHA-256 + NVIDIA Authenticode checks below still enforce integrity.
     DLSSLATEWARP = @{
         Label = 'NVIDIA Reflex 2 Frame Warp 310.7'
         Folder = 'dlss'

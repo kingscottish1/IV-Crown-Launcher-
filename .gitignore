@@ -1,0 +1,27 @@
+# Crown — runtime-generated files. These regenerate on every run and
+# contain per-machine absolute paths, so they must never be committed.
+
+# Installer locks
+.vodka-install.lock
+.crown-install.lock
+
+# MFG/Streamline overlay state and logs (per-machine)
+RTXMFG-Universal.status.json
+RTXMFG-*.log
+
+# Game/mod runtime logs and crash dumps
+*.log
+*-crash.txt
+
+# Installer backups of replaced user files
+Kerosene-backup/
+
+# Build outputs (paths referenced by the docs when the pipeline is restored)
+target/
+dist/
+
+# Python / OS noise
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

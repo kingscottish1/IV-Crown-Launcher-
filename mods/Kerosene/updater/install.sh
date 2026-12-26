@@ -731,16 +731,21 @@ is_bandaid() {
 # Is $1 Vodka's folder (or vodka.exe, or a folder with bin/vodka.exe)? Sets VODKA. An older Vodka runs as larp.exe
 # beside vodka-launcher.exe.
 is_vodka() {
+  # Crown (formerly Vodka): same layout; the core may be crown.exe or the
+  # legacy vodka.exe shipped by current builds.
   [ -n "$1" ] || return 1
   local VP
   VP="$(full "$1")"
   if [ ! -d "$VP" ]; then
-    [ "$(lower "${VP##*/}")" = "vodka.exe" ] || return 1
+    case "$(lower "${VP##*/}")" in
+      vodka.exe|crown.exe) ;;
+      *) return 1 ;;
+    esac
     VP="$(dirname -- "$VP")"
   fi
-  if has "$VP" "vodka.exe"; then VODKA="$VP"; return 0; fi
-  if has "$VP" "larp.exe" && has "$VP" "vodka-launcher.exe"; then VODKA="$VP"; return 0; fi
-  if has "$VP/bin" "vodka.exe"; then VODKA="$VP/bin"; return 0; fi
+  if has "$VP" "vodka.exe" || has "$VP" "crown.exe"; then VODKA="$VP"; return 0; fi
+  if has "$VP" "larp.exe" && (has "$VP" "vodka-launcher.exe" || has "$VP" "crown-launcher.exe"); then VODKA="$VP"; return 0; fi
+  if has "$VP/bin" "vodka.exe" || has "$VP/bin" "crown.exe"; then VODKA="$VP/bin"; return 0; fi
   return 1
 }
 # MiniXS: its mods folder is %LOCALAPPDATA%\larp\mods in the prefix it runs in. Is $1 MiniXS (the word minixs,
