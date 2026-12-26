@@ -275,7 +275,7 @@ rem  goes beside the core, mods\ next to it (:install_vodka)
 rem  LARP is the folder found, whichever of these it is; :kind says which.
 rem =================================================================================================
 :larp
-if not defined SAID_FOR echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
+if not defined SAID_FOR echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Crown/Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
 if not defined SAID_FOR echo.
 if "%MODE%"=="paste" goto larp_ask
 if defined WANT goto larp_given
@@ -343,7 +343,7 @@ if errorlevel 2 goto larp_ask
 goto larp_go
 
 :larp_none
-echo  Couldn't find larp's, Nerr's, Vodka's, MiniXS's, bandaid's or SHADDER's folder by itself.
+echo  Couldn't find larp's, Nerr's, Crown's/Vodka's, MiniXS's, bandaid's or SHADDER's folder by itself.
 if defined YES set "RC=1" & goto end
 echo  Easiest: open your emulator's launcher or start the game, then run install.bat again and press 1
 echo  (a running emulator is found by itself). Or show it where your game is:
@@ -379,7 +379,7 @@ call set "LARP=%%CAND%PICK%%%"
 goto larp_go
 
 :larp_too_many
-echo  Name the folder to use:  install.bat /y "D:\path\to\larp"   (or Nerr's, or Vodka's)
+echo  Name the folder to use:  install.bat /y "D:\path\to\larp"   (or Nerr's, or Crown's/Vodka's)
 set "RC=1"
 goto end
 
@@ -844,7 +844,7 @@ echo  "%F%" isn't a folder this zip installs into: there's no darner.exe, victor
 echo  or OceanDrive.exe in it, and it isn't a mods folder. Paste the folder you start the game from.
 exit /b 0
 :vd_folder_larp
-echo  "%F%" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,
+echo  "%F%" is larp's, Nerr's, Crown's/Vodka's or bandaid's folder. Those need the other download,
 echo  Kerosene-%VER%-larp.zip: extract it and run its install.bat.
 set "VDF=stop"
 exit /b 0
@@ -999,7 +999,7 @@ echo    xinput1_4.dll is in use: close the game, then run install.bat again.
 set "RC=1"
 exit /b 1
 
-rem ---- Install into one Vodka folder --------------------------------------------------------------
+rem ---- Install into one Crown/Vodka folder --------------------------------------------------------------
 rem %1 Vodka's folder (the one with vodka.exe; bin\ when Vodka runs from a bin folder)
 :install_vodka
 if "%~1"=="" set "RC=1" & exit /b 1
@@ -1065,15 +1065,15 @@ exit /b 0
 
 :vodka_up_warning
 echo.
-echo    Note: there's another ViceHook.dll in "%UP%\mods" (the folder above Vodka's).
+echo    Note: there's another ViceHook.dll in "%UP%\mods" (the folder above %VNAME%'s).
 echo    The loader starts that one, not this install, so Kerosene may be an older copy or not start.
-echo    Move Vodka's folder out of "%UP%", or take that mods folder out of it. Nothing was changed there.
+echo    Move %VNAME%'s folder out of "%UP%", or take that mods folder out of it. Nothing was changed there.
 exit /b 0
 
 :iv_in_use
 echo.
 echo  "%R%"
-echo    xinput1_4.dll is in use: close Vodka, then run install.bat again.
+echo    xinput1_4.dll is in use: close %VNAME%, then run install.bat again.
 set "RC=1"
 exit /b 1
 

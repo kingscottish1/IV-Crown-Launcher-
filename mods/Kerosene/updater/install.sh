@@ -519,7 +519,7 @@ install_bandaid() {
   return 0
 }
 
-# ---- Install into one Vodka folder: $1 the one with vodka.exe -----------------------------------------------
+# ---- Install into one Crown/Vodka folder: $1 the one with crown.exe/vodka.exe -----------------------------------------------
 install_vodka() {
   local R UP f rc VNAME CORE
   R="$(full "$1")"
@@ -545,9 +545,9 @@ install_vodka() {
   UP="$(full "$R/..")"
   if [ "$UP" != "$R" ] && [ -e "$UP/mods/ViceHook.dll" ]; then
     say ""
-    say "   Note: there's another ViceHook.dll in \"$UP/mods\" (the folder above Vodka's)."
+    say "   Note: there's another ViceHook.dll in \"$UP/mods\" (the folder above $VNAME's)."
     say "   The loader starts that one, not this install, so Kerosene may be an older copy or not start."
-    say "   Move Vodka's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
+    say "   Move $VNAME's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
   fi
   say "   In game, open the menu with F4 ($VNAME keeps F5 to F10 for its own keys)."
   proton_note
@@ -1032,7 +1032,7 @@ vd_folder() {
   # Any other mods folder: installed there as it is.
   if [ "$FN" = "mods" ]; then TARGETS+=("M|$F"); VDF="ok"; return 0; fi
   if is_larp "$F" || is_vodka "$F" || is_bandaid "$F"; then
-    say " \"$F\" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,"
+    say " \"$F\" is larp's, Nerr's, Crown's/Vodka's or bandaid's folder. Those need the other download,"
     say " Kerosene-$VER-larp.zip: extract it and run its install.sh."
     VDF="stop"; return 0
   fi
@@ -1075,7 +1075,7 @@ vd_home_for() {
 # =================================================================================================================
 start_menu() {
   local zipfor="VIctory, foxhound, Ocean Drive and darner"
-  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid"
+  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna, MiniXS and bandaid"
   SAID_FOR=1
   say " This zip is for $zipfor."
   say " Close the game first. Nothing is changed until you say yes."
@@ -1130,7 +1130,7 @@ vd_flow() {
   n="${#VDC[@]}"
   if [ "$n" -eq 0 ]; then
     say " Couldn't find VIctory's or darner's folder in a Wine prefix yet (a layer makes it the first time it runs)."
-    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna or bandaid? Download the larp zip instead."
+    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna or bandaid? Download the larp zip instead."
     say " Playing under MiniXS? Run:  bash install.sh minixs"
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again (a layer that is running is found by itself). Or:"
@@ -1251,7 +1251,7 @@ minixs_given() {
 # ---- larp zip ---------------------------------------------------------------------------------------------------------
 larp_flow() {
   local i n k pick P
-  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid."; say ""; fi
+  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Crown/Vodka, vodka-rdna, MiniXS and bandaid."; say ""; fi
   if [ "$MODE" = "paste" ]; then larp_ask; return; fi
   if [ -n "$WANT" ]; then
     P="$(clean_path "$WANT")"
@@ -1271,7 +1271,7 @@ larp_flow() {
   say ""
   n="${#CAND[@]}"
   if [ "$n" -eq 0 ]; then
-    say " Couldn't find larp's, Nerr's, Vodka's, MiniXS's or bandaid's folder by itself."
+    say " Couldn't find larp's, Nerr's, Crown's/Vodka's, MiniXS's or bandaid's folder by itself."
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again and press 1 (a layer that is running is found"
     say " by itself). Or show it where your game is:"
@@ -1285,7 +1285,7 @@ larp_flow() {
     say "   [$((i + 1))] $KIND: \"${CAND[$i]}\""
   done
   if [ -n "$YES" ]; then
-    say " Name the folder to use:  bash install.sh -y \"/path/to/larp\"   (or Nerr's, or Vodka's)"
+    say " Name the folder to use:  bash install.sh -y \"/path/to/larp\"   (or Nerr's, or Crown's/Vodka's)"
     RC=1; return
   fi
   [ "$n" -gt 9 ] && say "   ... and $((n - 9)) more ([A] installs into those too; [O] to name one)"

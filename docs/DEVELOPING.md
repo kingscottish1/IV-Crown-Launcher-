@@ -158,6 +158,37 @@ it to NVIDIA with the dump attached — likely the fastest fix path.
   with no Kerosene source here to confirm, saved outfit data is left
   untouched.
 
+## Building a Crown launcher (next phase)
+
+The shipped `vodka-launcher.exe` is a Tauri single-window app
+(GUI settings, runtime downloads, game launching) — see "GUI launcher"
+in [../README.md](../README.md) for its current behaviour. Its source
+is not in this checkout (missing item 1 above), and it hardcodes
+`vodka.exe` as the core it starts. Crown-named binaries (`crown.exe`,
+`crown-launcher.exe`) therefore only become shippable once a launcher
+that looks for them exists; until then the shipped binaries keep
+their legacy filenames (see the naming rules above). Crown's scripts
+already prefer `crown.exe` with `vodka.exe` fallback, so a rebuilt
+core/launcher pair drops in without script changes.
+
+Two ways there, in order of fidelity:
+
+1. **Recover the upstream source** (GPL-3.0-or-later, same terms).
+   As of 2026-12-26 `skuza-oss/vodka` and known forks are deleted
+   from GitHub. Remaining leads: the old
+   `git.gtahub.st/skuza/vodka` mirror and any community-held copies
+   or tarballs. If recovered: switch product strings to Crown,
+   make the core lookup `crown.exe`-first, rebuild via the restored
+   pipeline.
+2. **Write a new minimal Crown launcher** (e.g. Tauri 2) covering
+   the essentials first: find/select the core (`crown.exe`, fallback
+   `vodka.exe`), pass `LARP_*` settings through, launch `run`, show
+   log output, link to the docs. Match the current launcher's
+   behaviour as described in the README; grow from there.
+
+Either way: keep shipping and testing the current binaries as-is
+until a Crown launcher exists. Do not rename the `.exe` files.
+
 ## Never commit
 
 `.gitignore` covers runtime logs, crash dumps (`*-crash.txt`), the MFG
