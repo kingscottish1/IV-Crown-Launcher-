@@ -85,9 +85,10 @@ $runtimes = @{
             (New-RuntimeFile 'nvngx_latewarp.dll' '4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2')
         )
     }
-    # TODO(Crown): mirror this archive under the Crown org (steps in
-    # docs/DEVELOPING.md). The whole-archive SHA-256 pin below still
-    # enforces integrity of the third-party download.
+    # TODO(Crown): mirror under the Crown org (steps in docs/DEVELOPING.md).
+    # The installed files are also vendored under dlss-int8/ in this repo,
+    # hash-identical to the pins below; the download itself still comes
+    # from the third-party fork, whole-archive SHA-256 enforced.
     DLSSINT8 = @{
         Label = 'DLSS INT8 Accelerator 0.4.3-bugfix2'
         Folder = 'dlss-int8'

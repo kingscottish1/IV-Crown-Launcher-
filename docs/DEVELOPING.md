@@ -19,8 +19,9 @@ renaming anything.
 
 ## Binaries in git — decision pending
 
-This checkout tracks ~350 MB of publisher SDK DLLs and the
-precompiled `vodka.exe`/`vodka-launcher.exe` (no Git LFS). That makes
+This checkout tracks over 500 MB of binaries (publisher SDK
+DLLs, the vendored `dlss-int8/`, and the precompiled
+`vodka.exe`/`vodka-launcher.exe`; no Git LFS). That makes
 clones heavy but keeps the shipped-tree experience the Linux scripts
 expect, and `scripts/get-runtimes.ps1` can refresh the SDKs with
 hash/signature verification. Options for the first real Crown
@@ -43,8 +44,10 @@ treat any remaining reference as a bug to report, not instructions:
    wrapper tests plus a Windows PowerShell parse check on every PR
 3. Crown-owned mirrors of the two non-publisher downloads in
    `scripts/get-runtimes.ps1`. The vendored `dlss/nvngx_latewarp.dll`
-   already hashes identical to the pinned upstream asset, and the INT8
-   archive is pinned by its whole-zip SHA-256 — integrity is enforced
+   already hashes identical to the pinned upstream asset, and the nine
+   INT8 files are vendored under `dlss-int8/`, hash-identical to their
+   pins (the archive download stays pinned by its whole-zip SHA-256
+   until mirrored) — integrity is enforced
    either way, but both sources are outside Crown's control. Mirroring
    was attempted from the agent sandbox and blocked (release-asset
    uploads unreachable there); from a normal machine:
@@ -55,17 +58,20 @@ treat any remaining reference as a bug to report, not instructions:
    # then set DLSSLATEWARP.Base to
    # https://github.com/kingscottish1/Crown-Vodka-main/releases/download/latewarp-310.7
 
-   # download dlssg-release-0.4.3-bugfix2-x64.zip from the
-   # sdli1995/dlssg_for_sm86 release, confirm its SHA-256 matches the
-   # ArchiveSha256 pin, then:
+   # Zip exactly the nine pinned files from dlss-int8/ as
+   # dlssg-release-0.4.3-bugfix2-x64.zip (dlssg_sm86.dll,
+   # THIRD_PARTY_NOTICES.txt and the dlssg_sm86/ pinned DLLs — not the
+   # .ini or logs/), then:
    gh release create dlss-int8-0.4.3-bugfix2 dlssg-release-0.4.3-bugfix2-x64.zip \
      --title "Runtime asset mirror: DLSS INT8 Accelerator 0.4.3-bugfix2"
-   # then point DLSSINT8.Archive at this repo's download URL
+   # then point DLSSINT8.Archive at this repo's download URL and replace
+   # ArchiveSha256 with the new zip's SHA-256
    ```
 4. Recompiled binaries under Crown names (see naming rules below) and
    Crown-named release assets. Until then releases keep the legacy
    `vodka-*` asset names.
-5. Automated tests beyond `linux/tests/launcher.sh` (see below).
+5. Automated tests beyond `linux/tests/launcher.sh` +
+   `linux/tests/kerosene-installer.sh` (see below).
 
 ## Things that work today
 
