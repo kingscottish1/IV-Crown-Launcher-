@@ -29,6 +29,11 @@
           <button id="pickGameBtn" type="button">Browse…</button>
         </div>
         <div class="hint">Your own copy of the title. Saved beside the launcher (crown-launcher.json).</div>
+        <div class="row" style="margin-top:8px">
+          <button id="findGameBtn" type="button">Find my game</button>
+          <span id="findOut" class="hint"></span>
+        </div>
+        <div id="gameCandidates"></div>
 
         <label class="label" for="coreOverride">Core override (optional)</label>
         <div class="pathrow">
@@ -62,6 +67,7 @@
           <input id="pacing" type="checkbox" checked />
           Smooth frame pacing (on = steadier frames, slight input delay)
         </label>
+        <div class="hint" id="presetHint"></div>
         <div class="hint">
           Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
           VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays
@@ -74,6 +80,7 @@
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>
         <button id="repairBtn">Repair runtimes</button>
+        <button id="checkBtn">Check setup</button>
         <button id="configBtn">Paths</button>
         <span id="statusLine" class="hint"></span>
       </section>

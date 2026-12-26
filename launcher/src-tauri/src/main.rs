@@ -359,6 +359,165 @@ fn open_log_folder() -> Result<String, String> {
     Ok(format!("Opened {}", dir.display()))
 }
 
+fn exe_in(dir: &Path) -> Option<PathBuf> {
+    let direct = dir.join("game_scarlett_master.exe");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let nested = dir.join("game").join("game_scarlett_master.exe");
+    if nested.is_file() {
+        return Some(nested);
+    }
+    None
+}
+
+fn note_candidate(out: &mut Vec<String>, found: Option<PathBuf>) {
+    if let Some(p) = found {
+        let s = p.to_string_lossy().into_owned();
+        if !out.iter().any(|x| x == &s) {
+            out.push(s);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn drive_roots() -> Vec<PathBuf> {
+    (b'A'..=b'Z')
+        .map(|c| PathBuf::from(format!("{}:\\", c as char)))
+        .filter(|p| p.exists())
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn drive_roots() -> Vec<PathBuf> {
+    vec![PathBuf::from("/")]
+}
+
+/// Bounded scan for the game executable in the usual places: env var,
+/// beside/above the launcher, the working directory, and (Windows)
+/// drive roots plus common game-folder names, one directory deep.
+/// Keeps to a small budget of directory reads so it stays snappy.
+#[tauri::command]
+fn find_game_candidates() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut budget: usize = 600;
+
+    if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+        let p = PathBuf::from(v.trim().trim_matches('"'));
+        if p.is_file() {
+            note_candidate(&mut out, Some(p));
+        }
+    }
+
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let dir = exe_dir();
+    roots.push(dir.clone());
+    roots.push(dir.join(".."));
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    for root in &roots {
+        note_candidate(&mut out, exe_in(root));
+        if budget == 0 {
+            continue;
+        }
+        if let Ok(entries) = fs::read_dir(root) {
+            for entry in entries.flatten() {
+                budget = budget.saturating_sub(1);
+                let path = entry.path();
+                if path.is_dir() {
+                    note_candidate(&mut out, exe_in(&path));
+                }
+                if budget == 0 {
+                    break;
+                }
+            }
+        }
+    }
+
+    for root in drive_roots() {
+        note_candidate(&mut out, exe_in(&root));
+        for sub in ["Games", "Xbox Games", "XboxGames", "Game"] {
+            if budget == 0 {
+                break;
+            }
+            if let Ok(entries) = fs::read_dir(root.join(sub)) {
+                for entry in entries.flatten() {
+                    budget = budget.saturating_sub(1);
+                    let path = entry.path();
+                    if path.is_dir() {
+                        note_candidate(&mut out, exe_in(&path));
+                    }
+                    if budget == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    out
+}
+
+#[tauri::command]
+fn check_setup(core_override: String) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let core = find_core(&core_override);
+    let core_dir = match &core {
+        Some(p) => {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let legacy = if name.eq_ignore_ascii_case("vodka.exe") {
+                " (legacy name)"
+            } else {
+                ""
+            };
+            lines.push(format!("Core: {}{}", p.display(), legacy));
+            p.parent().map(|d| d.to_path_buf()).unwrap_or_else(exe_dir)
+        }
+        None => {
+            lines.push("Core: NOT FOUND (looked for crown.exe, then vodka.exe)".to_string());
+            exe_dir()
+        }
+    };
+
+    let settings = load_settings();
+    let mut game_text = settings.game_path.trim().to_string();
+    if game_text.is_empty() {
+        if let Ok(v) = std::env::var("LARP_GAME_EXE") {
+            game_text = v.trim().to_string();
+        }
+    }
+    if !game_text.is_empty() && Path::new(&game_text).exists() {
+        lines.push(format!("Game: {game_text}"));
+    } else {
+        let found = find_game_candidates();
+        if let Some(first) = found.first() {
+            lines.push(format!("Game: not set — found candidate: {first}"));
+        } else {
+            lines.push("Game: NOT FOUND (use Browse or Find my game)".to_string());
+        }
+    }
+
+    lines.push("Runtime folders beside the core:".to_string());
+    for name in [
+        "dlss",
+        "dlss-int8",
+        "fsr",
+        "xess",
+        "mfg",
+        "streamline",
+        "D3D12",
+        "shader-replace",
+        "mods",
+    ] {
+        let mark = if core_dir.join(name).is_dir() { "OK " } else { "MISS" };
+        lines.push(format!("  [{mark}] {name}"));
+    }
+    lines.push(format!("Settings: {}", settings_path().display()));
+    lines.push(format!("Log: {}", log_path().display()));
+    lines.join("\n")
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -375,7 +534,9 @@ fn main() {
             repair_runtimes,
             pick_game_exe,
             pick_core_exe,
-            open_log_folder
+            open_log_folder,
+            find_game_candidates,
+            check_setup
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

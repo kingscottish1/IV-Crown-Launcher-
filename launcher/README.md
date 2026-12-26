@@ -51,6 +51,10 @@ Tip: drag the game executable (or a `crown.exe`/`vodka.exe` core)
 onto the window to fill the path. The Browse… buttons next to
 the fields open native file pickers.
 
+**Find my game** scans the usual folders/drives for
+`game_scarlett_master.exe`; **Check setup** verifies the core, the
+game, and every runtime folder beside the core in one report.
+
 Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.
 "Repair runtimes" runs `scripts/get-runtimes.ps1` (SHA-256 +

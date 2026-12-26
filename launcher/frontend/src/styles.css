@@ -76,3 +76,4 @@ button:disabled { opacity: .5; cursor: default; }
   margin: 10px 0 0;
 }
 footer.hint { text-align: center; }
+.cand { display: block; width: 100%; text-align: left; margin-top: 6px; word-break: break-all; }

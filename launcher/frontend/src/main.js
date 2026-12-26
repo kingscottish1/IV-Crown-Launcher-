@@ -13,11 +13,28 @@ const els = {
 };
 
 const PRESET_HINTS = {
-  "3060-low-vram": { resolution: "1920x1080", frameRate: "60" },
-  "series-s": { resolution: "", frameRate: "" },
-  "series-x": { resolution: "", frameRate: "" },
-  custom: { resolution: "", frameRate: "" },
+  "3060-low-vram": {
+    resolution: "1920x1080", frameRate: "60",
+    text: "RTX 3060 low-VRAM: Series S profile at 1080p, 60 FPS cap. Maximum headroom for slideshow-free play on 16 GB RAM; raise the cap or resolution only if the overlay shows spare VRAM.",
+  },
+  "series-s": {
+    resolution: "", frameRate: "",
+    text: "Series S profile with core-default resolution/cap. Good middle ground for the 3060 (12 GB).",
+  },
+  "series-x": {
+    resolution: "", frameRate: "",
+    text: "Series X profile: highest load. Watch VRAM in the F9 overlay on the 3060; drop back if you see hitching.",
+  },
+  custom: {
+    resolution: "", frameRate: "",
+    text: "No console profile is passed to the core. Resolution/FPS fields still apply when filled in.",
+  },
 };
+
+function applyPresetHint() {
+  const hint = PRESET_HINTS[els.preset.value];
+  $("presetHint").textContent = hint ? hint.text : "";
+}
 
 function collect() {
   return {
@@ -84,7 +101,9 @@ async function init() {
   els.preset.addEventListener("change", () => {
     const hint = PRESET_HINTS[els.preset.value];
     if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
+    applyPresetHint();
   });
+  applyPresetHint();
   els.coreOverride.addEventListener("change", refreshCore);
   els.gamePath.addEventListener("change", save);
   els.coreOverride.addEventListener("change", save);
@@ -161,6 +180,47 @@ async function init() {
         await save();
       }
     } catch (e) { setStatus("Browse failed: " + e); }
+  });
+
+  $("findGameBtn").addEventListener("click", async () => {
+    const box = $("gameCandidates");
+    box.innerHTML = "";
+    $("findOut").textContent = "scanning usual places…";
+    try {
+      const found = await invoke("find_game_candidates");
+      if (!found.length) {
+        $("findOut").textContent = "nothing found — use Browse… to point at the game .exe";
+        return;
+      }
+      $("findOut").textContent = found.length === 1 ? "found one:" : "found " + found.length + ":";
+      for (const candidate of found) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cand";
+        btn.textContent = candidate;
+        btn.addEventListener("click", async () => {
+          els.gamePath.value = candidate;
+          await save();
+          setStatus("Game: " + candidate);
+          box.innerHTML = "";
+          $("findOut").textContent = "";
+        });
+        box.appendChild(btn);
+      }
+      if (found.length === 1) box.firstChild.click();
+    } catch (e) {
+      $("findOut").textContent = "scan failed: " + e;
+    }
+  });
+
+  $("checkBtn").addEventListener("click", async () => {
+    els.configOut.hidden = false;
+    try {
+      els.configOut.textContent =
+        await invoke("check_setup", { coreOverride: els.coreOverride.value.trim() });
+    } catch (e) {
+      els.configOut.textContent = String(e);
+    }
   });
 
   $("openLogBtn").addEventListener("click", async () => {
