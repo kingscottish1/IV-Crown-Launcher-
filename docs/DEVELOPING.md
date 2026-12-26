@@ -25,8 +25,10 @@ treat any remaining reference as a bug to report, not instructions:
 
 1. Rust source tree, `rust-toolchain.toml`, `scripts/check.ps1`,
    `scripts/build-release.ps1`, `scripts/tests/build-release.ps1`
-2. `linux/build.sh`, `linux/build-native.sh`, `linux/package.py`,
-   `.github/workflows/linux.yml`
+2. `linux/build.sh`, `linux/build-native.sh`, `linux/package.py` and
+   the upstream native-launcher workflow (`.github/workflows/linux.yml`).
+   Crown's own `.github/workflows/ci.yml` meanwhile runs the Linux
+   wrapper tests plus a Windows PowerShell parse check on every PR
 3. A Crown-owned mirror of `nvngx_latewarp.dll` — `scripts/get-runtimes.ps1`
    still downloads it from the abandoned upstream author's
    `skuza-oss/vodka-runtimes` release. The pinned SHA-256 + NVIDIA
@@ -52,6 +54,10 @@ bash linux/tests/launcher.sh
 # Linux: check a shipped tree without launching the game
 bash linux/setup.sh --check
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the Linux wrapper
+tests and parses `scripts/get-runtimes.ps1` under PowerShell on every
+push to `main` and every pull request.
 
 ## Rebrand naming rules (important)
 
@@ -84,6 +90,28 @@ Historical material stays historical: old `CHANGELOG.md` entries keep
 their upstream issue/PR links and credits, and old benchmark tables
 keep the version labels they were measured under. Do not rewrite them
 to say "Crown" — that would falsify provenance.
+
+## Known crash report (2026-12-23) — triage notes
+
+`mods/ViceHook-crash.txt` (now gitignored as a runtime artifact)
+captured an `0xC0000005` access violation **writing to address
+`0x8`** in `nvwgf2umx.dll` — the NVIDIA driver usermode module — at
+2026-12-23 13:11:10, with `Kerosene.asi` loaded. The last natives
+before the fault are a tight loop of `PLAYER_PED_ID` /
+`DOES_ENTITY_EXIST`, plus `IS_PLAYER_SWITCH_IN_PROGRESS` and
+`IS_SCREEN_FADED_OUT` — consistent with ped-validity checks during
+a character switch. The crash header says ViceHook 0.28.1 while the
+same install's `ViceHook.log` shows 0.29.2, so this dump may
+predate the shipped DLLs: reproduce fresh before chasing it.
+
+No host or Kerosene source ships in this checkout, so a fix here is
+not currently possible. A useful reproducer needs: fresh latest
+build + current driver, the exact steps (character switch with
+Kerosene on?), a fresh crash dump whose header version matches the
+loaded DLL, confirmation there are no duplicate/stale
+`ViceHook.dll`/`Kerosene.asi` copies in `mods/`, and an A/B run with
+Kerosene removed. If the fault stays inside `nvwgf2umx.dll`, report
+it to NVIDIA with the dump attached — likely the fastest fix path.
 
 ## Never commit
 

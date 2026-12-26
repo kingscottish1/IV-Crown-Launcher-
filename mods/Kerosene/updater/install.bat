@@ -304,8 +304,8 @@ call :is_larp "%%WANT%%" && goto larp_go
 call :is_vodka "%%WANT%%" && goto larp_given_vodka
 call :is_bandaid "%%WANT%%" && goto larp_given_bandaid
 call :is_shadder "%%WANT%%" && goto larp_given_shadder
-echo  "%WANT%" isn't larp's, Vodka's, bandaid's or SHADDER's folder: there's no bin\larp.exe (runtime\bin\larp.exe
-echo  for Nerr), vodka.exe, target\release\bandaid.exe or Shadder.exe in it. For MiniXS, run:  install.bat minixs
+echo  "%WANT%" isn't larp's, Crown's/Vodka's, bandaid's or SHADDER's folder: there's no bin\larp.exe (runtime\bin\larp.exe
+echo  for Nerr), crown.exe/vodka.exe, target\release\bandaid.exe or Shadder.exe in it. For MiniXS, run:  install.bat minixs
 set "RC=1"
 goto end
 :larp_given_vodka
@@ -392,7 +392,7 @@ echo    larp, GIMZZY's build, larp-amd,  the folder with a "bin" folder and seri
 echo    larp-more-better                 (larp-launcher.exe in larp-more-better)
 echo                                     (play.cmd in GIMZZY's build)
 echo    Nerr                             the Nerr-Windows-x64 folder (with Nerr Launcher.exe)
-echo    Vodka                            the folder with vodka.exe and vodka-launcher.exe
+echo    Crown                            the folder with crown.exe (current builds: vodka.exe and vodka-launcher.exe)
 echo    MiniXS                           the folder with MiniXS.exe, or just type: minixs
 echo    bandaid                          its folder (the one with series-x.cmd and target)
 echo    SHADDER                          the folder with Shadder.exe (and its engine folder)
@@ -422,7 +422,7 @@ for %%X in (victory foxhound oceandrive) do if exist "%P%\%%X*.exe" set "OTHERZI
 if defined OTHERZIP echo  That's darner's, VIctory's, foxhound's or Ocean Drive's folder. Those need the other download,
 if defined OTHERZIP echo  Kerosene-%VER%-victory-darner.zip: extract it and run its install.bat.
 if defined OTHERZIP set "RC=1" & goto end
-echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), vodka.exe, MiniXS.exe,
+echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), crown.exe/vodka.exe, MiniXS.exe,
 echo  target\release\bandaid.exe or Shadder.exe in "%P%".
 echo  Paste the folder you start the game from.
 echo.
@@ -1009,11 +1009,14 @@ set "LD_SAME="
 call :kind "%%R%%"
 set "VNAME=Vodka"
 if "%KIND%"=="vodka-rdna" set "VNAME=vodka-rdna"
+if "%KIND%"=="Crown" set "VNAME=Crown"
+set "CORENAME=vodka.exe"
+if exist "%R%\crown.exe" set "CORENAME=crown.exe"
 set "REC=%VNAME%|larp|%R%"
-call :wait_closed vodka.exe
+call :wait_closed vodka.exe crown.exe
 if "%RC%"=="1" exit /b 1
 rem Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe).
-if not exist "%R%\vodka.exe" call :wait_closed larp.exe
+if not exist "%R%\vodka.exe" if not exist "%R%\crown.exe" call :wait_closed larp.exe
 if "%RC%"=="1" exit /b 1
 call :in_use "%%LD%%" && goto iv_in_use
 rem xinput1_4.dll: Kerosene's loader, an older ViceHook loader, or another mod's file of that name?
@@ -1039,10 +1042,10 @@ if "%RC%"=="1" exit /b 1
 copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 :iv_loader_ok
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
-echo    Installed: xinput1_4.dll beside vodka.exe (the zip's bin\xinput1_4.dll: %VNAME% has no bin folder,
-echo    it loads the copy beside vodka.exe).
+echo    Installed: xinput1_4.dll beside %CORENAME% (the zip's bin\xinput1_4.dll: %VNAME% has no bin folder,
+echo    it loads the copy beside %CORENAME%).
 call :sdl3_into "%%R%%" ""
-if /i "%SRC%"=="%R%" echo    You extracted the zip into Vodka's folder: the bin folder it made there isn't used.
+if /i "%SRC%"=="%R%" echo    You extracted the zip into %VNAME%'s folder: the bin folder it made there isn't used.
 rem Kerosene or ViceHook put where nothing loads them (Vodka's folder itself, a bin folder beside it).
 for %%F in ("%R%\Kerosene.asi" "%R%\bin\Kerosene.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a Kerosene.asi in the wrong folder"
 for %%F in ("%R%\ViceHook.dll" "%R%\bin\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a ViceHook.dll in the wrong folder"
@@ -1169,6 +1172,7 @@ set "KS_AY=%~1"
 call :kind "%%KS_AY%%"
 if "%KIND%"=="Vodka" goto install_any_vodka
 if "%KIND%"=="vodka-rdna" goto install_any_vodka
+if "%KIND%"=="Crown" goto install_any_vodka
 if "%KIND%"=="MiniXS" goto install_any_minixs
 if "%KIND%"=="bandaid" goto install_any_bandaid
 if "%KIND%"=="larp (built from source)" goto install_any_bandaid
@@ -1193,10 +1197,11 @@ call :install_lmb "%%KS_AY%%"
 exit /b
 
 rem ---- Which one is folder %1 (as :is_larp, :is_vodka, :is_bandaid and :minixs_found set it)? Sets KIND: larp,
-rem      larp-more-better, Nerr, Vodka, bandaid, larp (built from source), SHADDER or MiniXS (MiniXS's entry in the list is its mods folder, %LOCALAPPDATA%\larp\mods). ----
+rem      larp-more-better, Nerr, Crown/Vodka, bandaid, larp (built from source), SHADDER or MiniXS (MiniXS's entry in the list is its mods folder, %LOCALAPPDATA%\larp\mods). ----
 :kind
 set "KIND=larp"
 if /i "%~f1"=="%LOCALAPPDATA%\larp\mods" set "KIND=MiniXS" & exit /b 0
+if exist "%~1\crown.exe" set "KIND=Crown" & exit /b 0
 if exist "%~1\vodka.exe" goto kind_vodka
 if exist "%~1\engine\shadder*-engine.exe" set "KIND=SHADDER" & exit /b 0
 if exist "%~1\bin\larp*.exe" findstr /b /l /c:"larp-more-better" "%~1\BUILD.txt" >nul 2>&1 && goto kind_lmb
@@ -1204,6 +1209,7 @@ if exist "%~1\bin\larp*.exe" findstr /b /l /c:"# larp-more-better" "%~1\README.m
 if exist "%~1\bandaid*.exe" set "KIND=bandaid" & exit /b 0
 if exist "%~1\larp*.exe" if exist "%~1\..\..\.larp-root" set "KIND=larp (built from source)" & exit /b 0
 if exist "%~1\larp.exe" if exist "%~1\vodka-launcher.exe" set "KIND=Vodka" & exit /b 0
+if exist "%~1\larp.exe" if exist "%~1\crown-launcher.exe" set "KIND=Crown" & exit /b 0
 for %%I in ("%~1\..") do if exist "%%~fI\Nerr Launcher.exe" set "KIND=Nerr"
 exit /b 0
 rem vodka.exe: Vodka, or vodka-rdna (VGLALALA's AMD fork of Vodka: the same vodka.exe and vodka-launcher.exe, the same keys;
@@ -1328,14 +1334,16 @@ if "%~1"=="" exit /b 1
 set "VP=%~f1"
 if "%VP:~-1%"=="\" set "VP=%VP:~0,-1%"
 if exist "%VP%\" goto is_vodka_dir
-rem A file: vodka.exe itself (dragged onto the window)
-if /i not "%~nx1"=="vodka.exe" exit /b 1
+rem A file: crown.exe itself, or vodka.exe on current builds (dragged onto the window)
+if /i not "%~nx1"=="vodka.exe" if /i not "%~nx1"=="crown.exe" exit /b 1
 set "VP=%~dp1"
 set "VP=%VP:~0,-1%"
 :is_vodka_dir
 if exist "%VP%\vodka.exe" goto is_vodka_yes
+if exist "%VP%\crown.exe" goto is_vodka_yes
 if exist "%VP%\larp.exe" if exist "%VP%\vodka-launcher.exe" goto is_vodka_yes
-if not exist "%VP%\bin\vodka.exe" exit /b 1
+if exist "%VP%\larp.exe" if exist "%VP%\crown-launcher.exe" goto is_vodka_yes
+if not exist "%VP%\bin\vodka.exe" if not exist "%VP%\bin\crown.exe" exit /b 1
 set "VP=%VP%\bin"
 :is_vodka_yes
 set "VODKA=%VP%"
@@ -1360,7 +1368,7 @@ exit /b 0
 rem ---- Vodka (or its launcher) running now? Its path names its folder. ------------------------------
 :vodka_running
 if defined KEROSENE_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'vodka*','larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'vodka*','crown*','larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
 exit /b 0
 
 rem ---- The Vodka folder used last time --------------------------------------------------------------

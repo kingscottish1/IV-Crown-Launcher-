@@ -10,6 +10,8 @@ Crown is the community continuation of the abandoned VODKA fork of `larp`, maint
 - **Kerosene installer** (shell) also recognises a `crown.exe` core.
 - **Repo hygiene.** Added `.gitignore` (runtime logs, MFG status file, crash dumps, backups and installer locks are no longer tracked) and fixed `.gitattributes` so DLL/EXE/ASI/DXIL/image binaries are never line-ending normalised.
 - **Docs.** Added `docs/DEVELOPING.md`, `shader-replace/README.md`, `CONTRIBUTING.md` and `SECURITY.md`; fixed README references to non-existent files and the incorrect claim that this checkout contains no SDK binaries.
+- **Kerosene installer parity.** The Windows installer (`install.bat`), shell installer (`install.sh`) and both updaters now also recognise a future `crown.exe` core and `crown-launcher.exe` (folder detection, running-process checks, install messages), with legacy `vodka.exe` detection unchanged. Fixed the remaining German locale strings that still said "Vodkas" (now "Crowns").
+- **CI.** Added `.github/workflows/ci.yml`: Linux wrapper smoke tests + shell syntax checks, a check that Kerosene locales carry no legacy product name, and a Windows job that parse-checks `scripts/get-runtimes.ps1` under PowerShell.
 
 
 ## 0.9.1 - Raw reflections, faster driving streaming, road and shadow fixes

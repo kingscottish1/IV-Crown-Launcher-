@@ -19,7 +19,9 @@ mind; several exist because breaking them silently breaks installs:
   do not force-add them. Likewise, don't commit new large binaries —
   publisher DLLs belong to `scripts/get-runtimes.ps1`, not to git.
 - **Run the checks you can.** `bash linux/tests/launcher.sh` must pass
-  for any change under `linux/`. There is no Windows build in this
+  for any change under `linux/` (CI runs it, plus a PowerShell parse
+  check of `scripts/get-runtimes.ps1` and a check that the Kerosene
+  locales carry no legacy product name, on every PR). There is no Windows build in this
   checkout yet; call out untested PowerShell/batch changes in your PR
   description.
 - **Keep history honest.** Credits, upstream links and benchmark
