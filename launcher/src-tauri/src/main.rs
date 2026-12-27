@@ -632,7 +632,7 @@ fn apply_ini_settings(settings: &Settings) {
     let content = fs::read_to_string(&path).unwrap_or_default();
     let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
     for (section, key, value) in writes {
-        ini_upsert(&mut lines, section, key, value);
+        ini_upsert(&mut lines, &section, &key, &value);
     }
     let mut out = lines.join("\n");
     if !out.is_empty() {
