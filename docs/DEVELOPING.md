@@ -197,6 +197,35 @@ Two ways there, in order of fidelity:
 Either way: keep shipping and testing the current binaries as-is
 until a Crown launcher exists. Do not rename the `.exe` files.
 
+## Crown Places / activities roadmap
+
+User-facing places exist today as data: the Kerosene locations
+table (1,414 entries: 94 Homes & Apartments, 332 Businesses &
+Other, 216 Shops, 161 Food & Drink, 90 Hotels & Motels, ...)
+drives Kerosene's Teleport > Locations. Crown's **Install /
+refresh Crown Places** button merges that table into the installed
+Kerosene `locations.txt` (idempotent by id, backup-once); Crown
+never edits game files. Positions are community-placed
+(gtadb.org, CC BY 4.0) and approximate until fixed in game via
+Locations > Fix Last Location (`locations_fixes.txt`).
+
+Next steps, in order:
+1. **Scenario pack:** capture real NPC scenario hashes in game
+   (ViceHook console: `` ` `` then `trace TASK_START_SCENARIO*`,
+   read ViceTrace.log) at homes/businesses and add them to
+   Kerosene's `scenarios.txt` so peds lean/sit/fish/work there.
+2. **ViceHook plugin economy (the real "buy a house / run a
+   business"):** custom plugin DLL (Rust/C++ against the ViceHook
+   plugin surface beside ViceHook.dll) implementing buy/rent,
+   daily income ticks, staff/customers via scenarios, and save
+   persistence in the core data dir. Needs a Windows build/test
+   loop on a real install — cannot be built or verified in a
+   headless sandbox; start only after the launcher's first local
+   compile passes. Entry points: Kerosene locations (where),
+   scenarios (who), ViceHook.ini ([keys] reload_key=Insert).
+3. **Crown UI follow-ups:** show locations_fixes.txt count,
+   one-click "apply my fixes back to the pack", per-place notes.
+
 ## Never commit
 
 `.gitignore` covers runtime logs, crash dumps (`*-crash.txt`), the MFG

@@ -125,6 +125,7 @@ const els = {
   water_reflection_res_xSel: $("water_reflection_res_xSel"),
   water_reflection_res_ySel: $("water_reflection_res_ySel"),
   rainToggle: $("rainToggle"),
+  placesStatus: $("placesStatus"), placesInstallBtn: $("placesInstallBtn"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
@@ -341,6 +342,7 @@ const HELP_TEXT = {
   texture_streaming_qualitySel: "Texture streaming quality (settings.ini texture_streaming_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
   water_reflection_res_xSel: "Water reflection render width (settings.ini water_reflection_res_x): resolution of traced water reflections. Higher = sharper water mirrors, more GPU cost in wet scenes.",
   water_reflection_res_ySel: "Water reflection render height (settings.ini water_reflection_res_y). Pair with the width; 1024x1024 is a good 1080p balance.",
+  placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed Kerosene locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -456,6 +458,21 @@ function applyQuickProfile(key) {
   updateProfileSummary();
   save();
   setStatus("Profile applied: " + key + " — tweak anything, then Launch.");
+}
+
+
+async function refreshPlaces() {
+  try {
+    const p = await invoke("places_status");
+    const fmt = (n) => (n || 0).toLocaleString("en-US");
+    let line = p.pack_found
+      ? "Pack: " + fmt(p.total) + " places — " + fmt(p.homes) + " homes, " + fmt(p.businesses) + " businesses, " + fmt(p.shops) + " shops, " + fmt(p.food_drink) + " food & drink, " + fmt(p.hotels) + " hotels."
+      : "Places pack not found beside the launcher (mods/Kerosene/locations.txt).";
+    line += p.installed
+      ? " Installed Kerosene table: " + fmt(p.installed_entries) + " entries (" + p.installed_path + ")."
+      : " Kerosene places file not installed yet at " + p.installed_path + " — Install Kerosene via the Mods button first, then press the install button below.";
+    els.placesStatus.textContent = line;
+  } catch (e) { /* advisory */ }
 }
 
 async function refreshProfiles(prefer) {
@@ -1048,6 +1065,12 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
 
   $("appVersion").textContent = await invoke("app_version").catch(() => "…");
   refreshProfiles();
+  refreshPlaces();
+  els.placesInstallBtn.addEventListener("click", async () => {
+    try { setStatus(await invoke("install_crown_places")); }
+    catch (e) { setStatus("Places install failed: " + e); }
+    refreshPlaces();
+  });
   wireHelp();
 
 

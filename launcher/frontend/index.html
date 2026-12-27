@@ -1062,6 +1062,13 @@
         <div class="hint">Numeric scale dials (LOD distances, texture LOD scales, cull sizes) live in F10 for now — their value ranges get mined into this card in the next pack. Dead keys with no reader in the core (graphics preset number, advanced sharpening) are deliberately not offered.</div>
       </section>
 
+      <section class="card">
+        <span class="label">Homes, Businesses &amp; Places — Kerosene (things to do)</span>
+        <div id="placesStatus" class="hint">checking places pack…</div>
+        <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the Kerosene menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — Kerosene saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in Kerosene’s scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the Kerosene mod folder, with backup.</div>
+        <button id="placesInstallBtn" class="small">Install / refresh Crown Places in Kerosene</button>
+      </section>
+
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>

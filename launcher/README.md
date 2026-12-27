@@ -192,6 +192,15 @@ in-F10-only by design: numeric LOD scales and *_enabled booleans
 (landing next pack), HDR fine sliders, key bindings, and dead
 keys with no reader in the core.
 
+**Homes, Businesses & Places:** the Kerosene locations table
+(1,414 places: 94 homes, 332 businesses, 216 shops, 161
+food & drink, 90 hotels) is installable into your Kerosene mod
+from the launcher with backup kept — teleport there in game via
+Kerosene > Teleport > Locations, fix wrong spots in game, and
+capture NPC scenarios with the ViceHook trace. A buy/run
+economy needs a custom plugin (roadmap: docs/DEVELOPING.md);
+nothing here edits game files.
+
 **Logo:** one mark everywhere — a glowing neon-red crown
 over huge bold neon-blue VI letters on a pure black tile
 (`launcher/assets/crown-logo.png`).

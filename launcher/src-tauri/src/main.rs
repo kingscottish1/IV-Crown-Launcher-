@@ -1695,6 +1695,177 @@ fn diagnostics() -> String {
     text
 }
 
+#[derive(Serialize)]
+struct PlacesStatus {
+    pack_found: bool,
+    total: usize,
+    homes: usize,
+    businesses: usize,
+    shops: usize,
+    food_drink: usize,
+    hotels: usize,
+    installed: bool,
+    installed_entries: usize,
+    installed_path: String,
+}
+
+/// The Crown places pack ships as the repo's Kerosene locations table
+/// (mods/Kerosene/locations.txt beside the launcher in a repo checkout;
+/// deeper joins cover dev builds under src-tauri/target).
+fn crown_places_src() -> Option<PathBuf> {
+    let dir = exe_dir();
+    let mut candidates = vec![
+        dir.join("mods/Kerosene/locations.txt"),
+        dir.join("../../mods/Kerosene/locations.txt"),
+        dir.join("../../../mods/Kerosene/locations.txt"),
+        dir.join("../../../../mods/Kerosene/locations.txt"),
+    ];
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("mods/Kerosene/locations.txt"));
+    }
+    candidates.into_iter().find(|p| p.exists())
+}
+
+/// (total, homes, businesses, shops, food&drink, hotels) by category
+/// field of the locations line format: id|x|y|z|region|district|cat|...
+fn places_counts(text: &str) -> (usize, usize, usize, usize, usize, usize) {
+    let (mut total, mut homes, mut biz, mut shops, mut food, mut hotels) = (0, 0, 0, 0, 0, 0);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        total += 1;
+        let cat = line.split('|').nth(6).unwrap_or("");
+        match cat {
+            "Homes & Apartments" => homes += 1,
+            "Businesses & Other" => biz += 1,
+            "Shops" => shops += 1,
+            "Food & Drink" => food += 1,
+            "Hotels & Motels" => hotels += 1,
+            _ => {}
+        }
+    }
+    (total, homes, biz, shops, food, hotels)
+}
+
+fn kerosene_locations_dest() -> PathBuf {
+    let base = match std::env::var("LARP_MODS_DIR") {
+        Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+        _ => {
+            let core_dir = find_core("")
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                .unwrap_or_else(exe_dir);
+            core_dir.join("mods")
+        }
+    };
+    base.join("Kerosene").join("locations.txt")
+}
+
+#[tauri::command]
+fn places_status() -> PlacesStatus {
+    let (pack_found, total, homes, businesses, shops, food_drink, hotels) =
+        match crown_places_src().and_then(|p| fs::read_to_string(p).ok()) {
+            Some(text) => {
+                let (t, h, b, s, f, ho) = places_counts(&text);
+                (true, t, h, b, s, f, ho)
+            }
+            None => (false, 0, 0, 0, 0, 0, 0),
+        };
+    let dest = kerosene_locations_dest();
+    let (installed, installed_entries) = match fs::read_to_string(&dest) {
+        Ok(text) => (true, places_counts(&text).0),
+        Err(_) => (false, 0),
+    };
+    PlacesStatus {
+        pack_found,
+        total,
+        homes,
+        businesses,
+        shops,
+        food_drink,
+        hotels,
+        installed,
+        installed_entries,
+        installed_path: dest.display().to_string(),
+    }
+}
+
+/// Merge the Crown places pack into the installed Kerosene
+/// locations.txt (backup-once, idempotent by location id). This is
+/// data only: Kerosene teleports you there (Teleport > Locations);
+/// deeper activities (buy/run) need custom plugin code — see
+/// docs/DEVELOPING.md roadmap.
+#[tauri::command]
+fn install_crown_places() -> Result<String, String> {
+    let src = crown_places_src().ok_or(
+        "Crown places pack not found (looked for mods/Kerosene/locations.txt beside the launcher). Run the launcher from the repo root, or copy the mods folder beside the exe.",
+    )?;
+    let dest = kerosene_locations_dest();
+    let dest_dir = dest
+        .parent()
+        .ok_or("Could not determine the Kerosene folder.")?
+        .to_path_buf();
+    if !dest_dir.is_dir() {
+        return Err(format!(
+            "Kerosene folder not found at {}. Install Kerosene into the mods folder first (Mods button below), then press this again.",
+            dest_dir.display()
+        ));
+    }
+    let src_text = fs::read_to_string(&src).map_err(|e| format!("read pack: {e}"))?;
+    let (total, homes, biz, shops, food, hotels) = places_counts(&src_text);
+    let mut content = match fs::read_to_string(&dest) {
+        Ok(text) => text,
+        Err(_) => {
+            // Fresh file: seed with the pack's own header comments.
+            let mut seed = String::new();
+            for line in src_text.lines() {
+                let line = line.trim();
+                if line.starts_with('#') {
+                    seed.push_str(line);
+                    seed.push('\n');
+                }
+            }
+            seed
+        }
+    };
+    if dest.exists() {
+        let backup = dest_dir.join("locations.txt.crown-backup");
+        if !backup.exists() {
+            let _ = fs::copy(&dest, &backup);
+        }
+    }
+    let known: Vec<String> = content
+        .lines()
+        .filter_map(|l| l.split('|').next())
+        .map(|s| s.trim().to_string())
+        .collect();
+    let mut added = 0usize;
+    let mut skipped = 0usize;
+    if !content.is_empty() && !content.ends_with('\n') {
+        content.push('\n');
+    }
+    for line in src_text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let id = line.split('|').next().unwrap_or("").trim();
+        if known.iter().any(|k| k == id) {
+            skipped += 1;
+        } else {
+            content.push_str(line);
+            content.push('\n');
+            added += 1;
+        }
+    }
+    fs::write(&dest, content).map_err(|e| format!("write {}: {e}", dest.display()))?;
+    Ok(format!(
+        "Crown Places installed: added {added} new locations ({skipped} already present) into {}. Pack totals: {total} places — {homes} homes, {biz} businesses, {shops} shops, {food} food & drink, {hotels} hotels. In game: Kerosene menu > Teleport > Locations, then pick a category. Wrong spot? Locations > Fix Last Location saves the exact position.",
+        dest.display()
+    ))
+}
+
 /// Opens the saves or mods folder (documented locations: beside-core
 /// `data/`/`mods/` in portable installs, else %LOCALAPPDATA%\larp\data;
 /// LARP_DATA_DIR / LARP_MODS_DIR overrides win).
@@ -2077,7 +2248,9 @@ fn main() {
             delete_profile,
             fg_status,
             running_vram,
-            quit_app
+            quit_app,
+            places_status,
+            install_crown_places
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
