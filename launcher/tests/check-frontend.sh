@@ -86,7 +86,7 @@ fi
 
 # 8. Legacy VODKA links banned; creator socials (if present) allowlisted
 legacy_hits=$(grep -rniE 'vodka\.build|fluxer|ko-fi|discord|twitter\.com' "$ROOT/frontend" || true)
-social_hits=$(grep -rniE 'tiktok\.com|facebook\.com' "$ROOT/frontend" | grep -v 'kingscottis1Lives' || true)
+social_hits=$(grep -rniE 'tiktok\.com|facebook\.com' "$ROOT/frontend" | grep -vE 'kingscottis1Lives|facebook\.com/kingscottish1([^A-Za-z0-9]|$)' || true)
 if [ -n "$legacy_hits$social_hits" ]; then
   bad "non-creator/legacy social link found in frontend"
 else

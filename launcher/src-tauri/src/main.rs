@@ -1144,7 +1144,7 @@ const ALLOWED_LINK_PREFIXES: &[&str] = &[
     "https://github.com/kingscottish1/Crown-Vodka-main",
     "https://github.com/kingscottish1",
     "https://www.tiktok.com/@kingscottis1Lives",
-    "https://www.facebook.com/kingscottis1Lives",
+    "https://www.facebook.com/kingscottish1",
 ];
 
 /// Opens a footer link in the default browser. Allowlisted to the Crown
