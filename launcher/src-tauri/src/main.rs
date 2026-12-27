@@ -124,6 +124,9 @@ struct Settings {
     gpu_timing: bool,
     stream_score: bool,
     rr_check: bool,
+    keep_drawn_pipelines: bool,
+    keep_world_load: bool,
+    quad_prewarm: bool,
 }
 
 impl Default for Settings {
@@ -218,6 +221,9 @@ impl Default for Settings {
             gpu_timing: false,
             stream_score: false,
             rr_check: false,
+            keep_drawn_pipelines: false,
+            keep_world_load: false,
+            quad_prewarm: false,
         }
     }
 }
@@ -549,6 +555,15 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     }
     if settings.rr_check {
         cmd.env("LARP_RR_CHECK", "1");
+    }
+    if settings.keep_drawn_pipelines {
+        cmd.env("LARP_KEEP_DRAWN_PIPELINES", "1");
+    }
+    if settings.keep_world_load {
+        cmd.env("LARP_KEEP_WORLD_LOAD", "1");
+    }
+    if settings.quad_prewarm {
+        cmd.env("LARP_QUAD_PREWARM", "1");
     }
 }
 

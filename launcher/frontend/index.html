@@ -648,6 +648,19 @@
           <input id="rrCheckToggle" type="checkbox" />
           Log RR input checks (diagnostic)
         </label>
+        <label class="check">
+          <input id="keepDrawnToggle" type="checkbox" />
+          Keep drawn pipelines resident (preload switch — more RAM)
+        </label>
+        <label class="check">
+          <input id="keepWorldToggle" type="checkbox" />
+          Keep world load resident (preload switch — more RAM)
+        </label>
+        <label class="check">
+          <input id="quadPrewarmToggle" type="checkbox" />
+          Prewarm quad pipeline variants at startup (preload switch)
+        </label>
+        <div><button id="preloadAllBtn" class="small">Load everything first (slow start, smooth play)</button></div>
         <div class="hint">Path tracing: this core build has no path-tracing mode — LARP_RT is hardware ray tracing on/off only (verified in the binary). The dials above are the real RT-adjacent levers: fast trace path, keep-SR with RR, and GPU timing. If a future core adds a path mode, it lands here.</div>
       </section>
 

@@ -165,6 +165,18 @@ the DirectStorage min-free-disk guard. Note: this core has no
 path-tracing mode (`LARP_RT` is hardware ray tracing on/off) —
 the RT-adjacent dials above are the real levers.
 
+**Load everything first:** the “Load everything first” button
+sets the maximum-preload combo — Full shader preparation done
+before launch (all pipelines), lazy pipelines off, keep all
+graphics pipelines, fastest texture streaming + adaptive mips,
+2048 MB kept mips, driver-cache warm, filled levels, cull-first
+and the core's keep-drawn / keep-world-load / quad-prewarm
+switches. Honest limit: no launcher can preload a whole streaming
+world into 16 GB — the game still streams new areas as you
+travel — but shader-compile hitches (the main stutter source)
+are finished before you play. First start is slower; that is
+the trade.
+
 **Logo:** one mark everywhere — a glowing neon-red crown
 over huge bold neon-blue VI letters on a pure black tile
 (`launcher/assets/crown-logo.png`).

@@ -72,6 +72,8 @@ const els = {
   gpuTimingToggle: $("gpuTimingToggle"),
   streamScoreToggle: $("streamScoreToggle"),
   rrCheckToggle: $("rrCheckToggle"),
+  keepDrawnToggle: $("keepDrawnToggle"), keepWorldToggle: $("keepWorldToggle"),
+  quadPrewarmToggle: $("quadPrewarmToggle"), preloadAllBtn: $("preloadAllBtn"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
@@ -233,6 +235,10 @@ const HELP_TEXT = {
   gpuTimingToggle: "GPU timing queries (LARP_GPU_TIMING=1): runs each title list with timing info. Required companion for Submit-ahead above, and adds per-list timings to diagnostics. Tiny overhead; leave off unless using submit-ahead or hunting hitches.",
   streamScoreToggle: "Stream-score logging (LARP_STREAM_SCORE=1): logs how long texture updates take and how long detail is held back. Diagnostic for pop-in/stutter hunting — search the log for stream score.",
   rrCheckToggle: "RR check logging (LARP_RR_CHECK=1): logs missing or delayed Ray Reconstruction inputs and whether reflection motion vectors are in use. Diagnostic — search the log for RR check.",
+  keepDrawnToggle: "Keep drawn pipelines resident (LARP_KEEP_DRAWN_PIPELINES=1): pipelines the game has drawn stay in RAM instead of being evicted, so revisiting scenes does not recompiled-hitch. Core-internal preload switch (not in the old launcher) — costs RAM, watch the guard on a single 16 GB stick.",
+  keepWorldToggle: "Keep world load resident (LARP_KEEP_WORLD_LOAD=1): loaded world data is held instead of evicted as you travel. Core-internal preload switch — the closest thing to load-everything this engine has; the game still streams new areas, but revisits stay loaded. Costs RAM.",
+  quadPrewarmToggle: "Prewarm quad pipeline variants at startup (LARP_QUAD_PREWARM=1): builds the quad-variant pipelines up front instead of on first sight. Pairs with Keep graphics pipelines = All. Slightly slower start, fewer first-visit hitches.",
+  preloadAllBtn: "One click sets the load-everything-first combo: Full shader preparation, lazy pipelines OFF, keep all graphics pipelines, fastest texture streaming, adaptive mips on, 2048 MB kept mips, driver cache warm, filled levels + cull-first + all three preload switches on. Then press Prepare shaders (Full) once and Launch: first start is slower, play hitches far less. The world itself still streams as you travel — no launcher can preload a whole map into 16 GB — but shader-compile stutter, the main hitch source, is done before you play.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -461,6 +467,9 @@ function collect() {
     gpu_timing: els.gpuTimingToggle.checked,
     stream_score: els.streamScoreToggle.checked,
     rr_check: els.rrCheckToggle.checked,
+    keep_drawn_pipelines: els.keepDrawnToggle.checked,
+    keep_world_load: els.keepWorldToggle.checked,
+    quad_prewarm: els.quadPrewarmToggle.checked,
   };
 }
 
@@ -554,6 +563,9 @@ function apply(settings) {
   els.gpuTimingToggle.checked = settings.gpu_timing === true;
   els.streamScoreToggle.checked = settings.stream_score === true;
   els.rrCheckToggle.checked = settings.rr_check === true;
+  els.keepDrawnToggle.checked = settings.keep_drawn_pipelines === true;
+  els.keepWorldToggle.checked = settings.keep_world_load === true;
+  els.quadPrewarmToggle.checked = settings.quad_prewarm === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -772,10 +784,30 @@ async function init() {
   refreshProfiles();
   wireHelp();
 
+
+  els.preloadAllBtn.addEventListener("click", () => {
+    els.prepareModeSel.value = "full";
+    els.lazyToggle.checked = false;
+    els.keepPipelinesSel.value = "all";
+    els.streamSel.value = "off";
+    els.adaptiveToggle.checked = true;
+    els.keptMipsSel.value = "2048";
+    els.driverCacheWarmToggle.checked = true;
+    els.filledLevelsToggle.checked = true;
+    els.cullFirstToggle.checked = true;
+    els.keepDrawnToggle.checked = true;
+    els.keepWorldToggle.checked = true;
+    els.quadPrewarmToggle.checked = true;
+    els.gpuTimingToggle.checked = false;
+    save();
+    updateProfileSummary();
+    setStatus("Load-everything combo set. Now press Prepare shaders (Full) once, then Launch — first start slower, play smoother. If the RAM guard warns, drop Kept mips to 1024.");
+  });
+
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
