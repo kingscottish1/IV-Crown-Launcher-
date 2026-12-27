@@ -149,7 +149,7 @@ function Add-VcToolsToPath {
     }
     $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     if (Test-Path -LiteralPath $sdkBin) {
-        $ver = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+        $ver = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' } | Sort-Object Name -Descending | Select-Object -First 1
         if ($ver) {
             $x64 = Join-Path $ver.FullName 'x64'
             if (Test-Path -LiteralPath $x64) { $env:Path = "$x64;$env:Path" }
