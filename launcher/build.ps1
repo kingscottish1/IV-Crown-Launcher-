@@ -41,7 +41,9 @@ function Invoke-Download {
 
 function Install-Rust {
     Write-Host '[AUTO] Rust not found - downloading the official rustup installer from rustup.rs (one-time)...'
-    $exe = Join-Path $env:TEMP 'crown-rustup-init.exe'
+    # rustup-init selects installer-vs-proxy mode from argv0, so the
+    # downloaded file MUST keep its official name: rustup-init.exe.
+    $exe = Join-Path $env:TEMP 'rustup-init.exe'
     Invoke-Download 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' $exe
     & $exe -y --default-toolchain stable
     if ($LASTEXITCODE -ne 0) { throw "rustup installer failed with exit code $LASTEXITCODE. Install Rust manually from https://rustup.rs/ then re-run this script." }
@@ -61,7 +63,7 @@ function Install-Node {
         $lts = $index | Where-Object { $_.lts } | Select-Object -First 1
         if (-not $lts) { throw 'Could not find a Node.js LTS release at nodejs.org. Install Node.js manually from https://nodejs.org/ then re-run.' }
         $version = $lts.version
-        $msi = Join-Path $env:TEMP "crown-node-$version-x64.msi"
+        $msi = Join-Path $env:TEMP "node-$version-x64.msi"
         Invoke-Download "https://nodejs.org/dist/$version/node-$version-x64.msi" $msi
         $proc = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
         if ($proc.ExitCode -ne 0) { throw "Node.js installer failed with exit code $($proc.ExitCode). Install Node.js manually from https://nodejs.org/ then re-run." }
@@ -87,7 +89,7 @@ function Test-WebView2 {
 
 function Install-WebView2 {
     Write-Host '[AUTO] Microsoft Edge WebView2 runtime not found - downloading the official evergreen installer (one-time)...'
-    $exe = Join-Path $env:TEMP 'crown-webview2-setup.exe'
+    $exe = Join-Path $env:TEMP 'MicrosoftEdgeWebView2Setup.exe'
     Invoke-Download 'https://go.microsoft.com/fwlink/p/?LinkID=2124703' $exe
     $proc = Start-Process $exe -ArgumentList '/silent', '/install' -Wait -PassThru
     if ($proc.ExitCode -ne 0) { throw "WebView2 installer failed with exit code $($proc.ExitCode). Install it from https://developer.microsoft.com/en-us/microsoft-edge/webview2/ then re-run." }
@@ -105,7 +107,7 @@ function Test-VcTools {
 function Install-VcTools {
     Write-Host '[AUTO] Visual Studio C++ build tools not found - downloading the official Microsoft bootstrapper.'
     Write-Host '[AUTO] This is a large one-time download (several GB) and Windows may ask for permission - click Yes.'
-    $exe = Join-Path $env:TEMP 'crown-vs-buildtools.exe'
+    $exe = Join-Path $env:TEMP 'vs_BuildTools.exe'
     Invoke-Download 'https://aka.ms/vs/17/release/vs_BuildTools.exe' $exe
     $proc = Start-Process $exe -ArgumentList '--passive', '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended' -Wait -PassThru
     # 3010 = success, reboot pending.
