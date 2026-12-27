@@ -17,6 +17,8 @@ const els = {
   perfOverlaySel: $("perfOverlaySel"), panelKeySel: $("panelKeySel"), dlssPresetInput: $("dlssPresetInput"),
   ultrawideToggle: $("ultrawideToggle"), letterboxToggle: $("letterboxToggle"),
   hdrToggle: $("hdrToggle"), asyncToggle: $("asyncToggle"),
+  streamSel: $("streamSel"), adaptiveToggle: $("adaptiveToggle"),
+  hitchToggle: $("hitchToggle"), prepareModeSel: $("prepareModeSel"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
 };
@@ -45,10 +47,12 @@ const PRESET_HINTS = {
   smooth: {
     resolution: "1920x1080", frameRate: "120",
     text: "Good PCs: Series S at 1080p with a 120 FPS cap. On the 12 GB 3060, DLSS frame generation (F10 in-game) can push FPS higher still — watch VRAM in the overlay.",
+    frame_generation: "2x", frame_generator: "dlss",
   },
   ultra: {
     resolution: "2560x1440", frameRate: "120",
     text: "Beast tuning: Series X profile at 1440p / 120 FPS for strong GPUs. If it stutters, drop to Smooth, keep frame pacing on, and Prepare shaders once.",
+    frame_generation: "2x", frame_generator: "dlss",
   },
   ps5pro: {
     resolution: "", frameRate: "",
@@ -80,6 +84,10 @@ function updateProfileSummary() {
 }
 
 const HELP_TEXT = {
+  streamSel: "Texture streaming upgrades (LARP_STREAM_SPEED_RULE): Soft lets textures upgrade detail faster when memory and the loading queue have room; Off removes the limit for the fastest streaming but can spike RAM/VRAM. Title default is safest on a single stick.",
+  adaptiveToggle: "Adaptive texture limits (experimental): after two slow frames, allows up to four times as many texture requests per frame to catch up. Backs off automatically under RAM/VRAM pressure.",
+  hitchToggle: "Log long frames (50 ms and up) into the run log so you can see what causes stutter. Turn off once diagnosed — it adds log lines.",
+  prepareModeSel: "Shader preparation mode: Full prepares all pipelines (slowest once, smoothest after). Balanced prepares compute plus previously used shaders. Fast only translates (quick, may hitch on first visit to a scene).",
   preset: "Console quality profile passed to the core. Series S is lighter, Series X is heavier. Custom passes nothing (core default). PS5 Pro look is not a console token (the core only accepts series-s/series-x): it rides Series X with every dial maxed — expect stutter, it is a quality build. Affects FPS a lot.",
   resolution: "Output resolution. Lower = more FPS, softer picture. At 1080p with DLSS Quality the game renders at 720p internally. Empty = core/title default.",
   frameRate: "FPS cap. A lower cap smooths streaming spikes and saves RAM/VRAM; higher suits strong PCs and high-refresh monitors.",
@@ -168,8 +176,8 @@ function applyPresetSelection(keepFields) {
 const QUICK_PROFILES = {
   maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "50", crowd_density: "50", render_scale: "1/2" },
   performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false },
-  balanced: { preset: "3060-low-vram", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
-  quality: { preset: "ultra", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
+  balanced: { preset: "3060-low-vram", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
+  quality: { preset: "ultra", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
   custom: { preset: "custom" },
 };
 
@@ -185,6 +193,8 @@ function applyHintExtras(hint) {
   if (hint.ray_reconstruction !== undefined) els.rrToggle.checked = hint.ray_reconstruction;
   if (hint.raw_reflections !== undefined) els.rawToggle.checked = hint.raw_reflections;
   if (hint.full_reflections !== undefined) els.fullReflToggle.checked = hint.full_reflections;
+  if (hint.frame_generation !== undefined) els.fgSel.value = hint.frame_generation;
+  if (hint.frame_generator !== undefined) els.fgGenSel.value = hint.frame_generator;
 }
 
 function applyQuickProfile(key) {
@@ -208,6 +218,8 @@ function applyQuickProfile(key) {
     if (p.traffic_density !== undefined) els.trafficSel.value = p.traffic_density;
     if (p.crowd_density !== undefined) els.crowdSel.value = p.crowd_density;
     if (p.render_scale !== undefined) els.renderScaleSel.value = p.render_scale;
+    if (p.frame_generation !== undefined) els.fgSel.value = p.frame_generation;
+    if (p.frame_generator !== undefined) els.fgGenSel.value = p.frame_generator;
   }
   updateProfileSummary();
   save();
@@ -268,6 +280,10 @@ function collect() {
     no_letterbox: els.letterboxToggle.checked,
     hdr: els.hdrToggle.checked,
     async_compute: els.asyncToggle.checked,
+    prepare_mode: els.prepareModeSel.value,
+    stream_speed: els.streamSel.value,
+    adaptive_mips: els.adaptiveToggle.checked,
+    log_hitches: els.hitchToggle.checked,
   };
 }
 
@@ -304,6 +320,10 @@ function apply(settings) {
   els.letterboxToggle.checked = settings.no_letterbox === true;
   els.hdrToggle.checked = settings.hdr === true;
   els.asyncToggle.checked = settings.async_compute === true;
+  els.prepareModeSel.value = settings.prepare_mode || "full";
+  els.streamSel.value = settings.stream_speed || "";
+  els.adaptiveToggle.checked = settings.adaptive_mips === true;
+  els.hitchToggle.checked = settings.log_hitches === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -368,6 +388,7 @@ async function refreshSetup() {
         ? "\nLarge shader cache — if first launches feel slow, Clear shader cache then Prepare shaders."
         : "");
   } catch (e) { /* cache sizes are advisory only */ }
+  refreshFgStatus();
 }
 
 async function refreshCore() {
@@ -397,12 +418,35 @@ async function refreshCore() {
   refreshSetup();
 }
 
+async function updateVram() {
+  try {
+    const mb = await invoke("running_vram");
+    $("vramLive").textContent = mb
+      ? "Game VRAM now: " + formatBytes(mb * 1048576) + " (live via nvidia-smi)"
+      : "";
+  } catch (e) { /* advisory */ }
+}
+
+async function refreshFgStatus() {
+  try {
+    const fg = await invoke("fg_status");
+    const mark = (ok) => (ok ? "✓" : "✗");
+    $("fgStatus").textContent =
+      "Frame gen ready — DLSS " + mark(fg.dlss) + " · FSR " + mark(fg.fsr) +
+      " · XeSS " + mark(fg.xess) + " · DLSS INT8 (3060 fast path) " + mark(fg.int8) +
+      (fg.dlss && fg.int8
+        ? " — DLSS FG good to go."
+        : " — missing pieces can be fetched with Repair runtimes.");
+  } catch (e) { /* advisory */ }
+}
+
 async function refreshLog() {
   try {
     els.logOut.textContent = await invoke("read_log", { lines: 120 });
   } catch (e) {
     els.logOut.textContent = String(e);
   }
+  updateVram();
 }
 
 async function save() {
@@ -500,7 +544,7 @@ async function init() {
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

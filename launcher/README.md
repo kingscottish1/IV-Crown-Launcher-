@@ -118,7 +118,14 @@ draw/densities, ray reflections) — the stuttery max-quality
 picture, honestly labelled as expect-stutter. The Console
 quality row mirrors the old launcher layout: the three named
 presets (Series S / Series X / PS5 Pro) plus Custom, which keeps
-your current field mix untouched.
+your current field mix untouched. Performance upgrades on top:
+a frame-generation readiness line (DLSS/FSR/XeSS/DLSS-INT8 folders
+beside the core), texture-streaming speed dial, adaptive mip
+limits, hitch logging, a shader-preparation mode picker
+(Full/Balanced/Fast), and a live in-game VRAM readout via
+nvidia-smi while the game runs. Smooth/Ultra presets and the
+Balanced/Quality quick profiles preset FG to DLSS 2x (still
+yours to switch off).
 
 ## Status
 

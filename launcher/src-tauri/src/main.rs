@@ -62,6 +62,10 @@ struct Settings {
     no_letterbox: bool,
     hdr: bool,
     async_compute: bool,
+    prepare_mode: String,
+    stream_speed: String,
+    adaptive_mips: bool,
+    log_hitches: bool,
 }
 
 impl Default for Settings {
@@ -99,6 +103,10 @@ impl Default for Settings {
             no_letterbox: false,
             hdr: false,
             async_compute: false,
+            prepare_mode: "full".to_string(),
+            stream_speed: String::new(),
+            adaptive_mips: false,
+            log_hitches: false,
         }
     }
 }
@@ -314,6 +322,13 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     if settings.async_compute {
         cmd.env("LARP_ASYNC_COMPUTE", "1");
     }
+    set("LARP_STREAM_SPEED_RULE", &settings.stream_speed);
+    if settings.adaptive_mips {
+        cmd.env("LARP_ADAPTIVE_MIP_LIMITS", "1");
+    }
+    if settings.log_hitches {
+        cmd.env("LARP_HITCH_MS", "50");
+    }
 }
 
 #[cfg(windows)]
@@ -386,7 +401,18 @@ fn prepare_shaders(
         .map(|p| p.to_path_buf())
         .ok_or("Could not determine the game folder.")?;
     let mut cmd = Command::new(&core);
-    cmd.arg("prepare-shaders").arg(&game_dir).arg("--pipelines");
+    cmd.arg("prepare-shaders").arg(&game_dir);
+    match settings.prepare_mode.as_str() {
+        "balanced" => {
+            cmd.arg("--prepare-mode").arg("balanced");
+        }
+        "fast" => {
+            cmd.arg("--prepare-mode").arg("fast");
+        }
+        _ => {
+            cmd.arg("--pipelines");
+        }
+    }
     apply_env(&mut cmd, &settings, false);
     let pid = spawn_to_log(&mut cmd, &state)?;
     Ok(format!(
@@ -1381,6 +1407,56 @@ fn delete_profile(name: String) -> Result<String, String> {
     Ok(format!("Deleted profile '{name}'."))
 }
 
+#[derive(Serialize)]
+struct FgStatus {
+    dlss: bool,
+    fsr: bool,
+    xess: bool,
+    int8: bool,
+}
+
+/// Frame-generation prerequisites beside the core (runtime folders).
+#[tauri::command]
+fn fg_status() -> FgStatus {
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let has = |name: &str| core_dir.join(name).is_dir();
+    FgStatus {
+        dlss: has("streamline") && has("dlss"),
+        fsr: has("fsr"),
+        xess: has("xess"),
+        int8: has("dlss-int8"),
+    }
+}
+
+/// Live VRAM of the running core process (MiB) via nvidia-smi, while
+/// the game is up. None when nothing is running or unavailable.
+#[tauri::command]
+fn running_vram(state: tauri::State<'_, AppState>) -> Option<u32> {
+    let pid = *state.child_pid.lock().unwrap_or_else(|e| e.into_inner())?;
+    let mut cmd = Command::new("nvidia-smi");
+    cmd.args([
+        "--query-compute-apps=pid,used_gpu_memory",
+        "--format=csv,noheader,nounits",
+    ]);
+    hide_console(&mut cmd);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let mut parts = line.split(',');
+        let p: u32 = parts.next()?.trim().parse().ok()?;
+        if p == pid {
+            let mb: u32 = parts.next()?.trim().parse().ok()?;
+            return Some(mb);
+        }
+    }
+    None
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -1417,7 +1493,9 @@ fn main() {
             list_profiles,
             save_profile,
             load_profile,
-            delete_profile
+            delete_profile,
+            fg_status,
+            running_vram
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

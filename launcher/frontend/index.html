@@ -24,6 +24,7 @@
         </div>
         <div id="setupList" class="hint">checking…</div>
         <div id="sysInfo" class="hint"></div>
+        <div id="vramLive" class="hint"></div>
         <div id="cacheInfo" class="hint"></div>
         <div class="row" style="margin-top:8px">
           <button id="savesBtn" class="small">Saves folder</button>
@@ -160,6 +161,14 @@
               <option value="dlss">DLSS FG</option>
               <option value="fsr">FSR FG</option>
               <option value="xess">XeSS FG</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="streamSel">Texture streaming speed</label>
+            <select id="streamSel">
+              <option value="">Title default (safest)</option>
+              <option value="soft">Soft (faster upgrades)</option>
+              <option value="off">Off (fastest, more spikes)</option>
             </select>
           </div>
           <div>
@@ -321,13 +330,27 @@
           <input id="asyncToggle" type="checkbox" />
           Async compute (small FPS win on most drivers)
         </label>
+        <label class="check">
+          <input id="adaptiveToggle" type="checkbox" />
+          Adaptive texture limits (experimental — catch up after slow frames)
+        </label>
+        <label class="check">
+          <input id="hitchToggle" type="checkbox" />
+          Log long frames (hitch reports in the log — for stutter hunting)
+        </label>
         <div class="hint">These set documented core variables for this launch. Upscaler <em>mode</em>, draw distance and traffic/pedestrian densities live in the core's settings.ini — those are the F10 live tweaks below.</div>
+        <div id="fgStatus" class="hint"></div>
       </section>
 
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>
         <button id="repairBtn">Repair runtimes</button>
+        <select id="prepareModeSel" title="Shader preparation mode">
+          <option value="full">Prepare: Full (best anti-stutter)</option>
+          <option value="balanced">Prepare: Balanced</option>
+          <option value="fast">Prepare: Fast (quick)</option>
+        </select>
         <button id="prepareBtn">Prepare shaders</button>
         <button id="checkBtn">Check setup</button>
         <button id="configBtn">Paths</button>
