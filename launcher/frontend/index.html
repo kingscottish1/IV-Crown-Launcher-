@@ -10,7 +10,7 @@
     <main>
       <header>
         <h1>👑 Crown</h1>
-        <p class="sub">Lightweight launcher · built for low VRAM / low RAM systems</p>
+        <p class="sub">Lightweight launcher by kingscottishdev · built for low VRAM / low RAM systems</p>
       </header>
 
       <section class="card">
@@ -28,7 +28,9 @@
           <button id="savesBtn" class="small">Saves folder</button>
           <button id="modsBtn" class="small">Mods folder</button>
           <button id="diagBtn" class="small" title="Copy a diagnostics report with personal paths removed">Copy diagnostics</button>
+          <button id="ramAppsBtn" class="small" title="List the biggest memory users so you can close them before playing">What's using RAM?</button>
         </div>
+        <div id="ramApps" class="hint"></div>
       </section>
 
       <section class="card" id="coreCard">
@@ -68,6 +70,8 @@
             <label class="label" for="preset">Preset</label>
             <select id="preset">
               <option value="3060-low-vram">RTX 3060 · Low VRAM (recommended)</option>
+              <option value="low-ram">Low RAM · single stick (1080p / 30 FPS)</option>
+              <option value="potato">Potato PC · ultra low (720p / 30 FPS)</option>
               <option value="series-s">Series S profile</option>
               <option value="series-x">Series X profile</option>
               <option value="custom">Custom (no console profile)</option>
@@ -85,6 +89,10 @@
         <label class="check">
           <input id="pacing" type="checkbox" checked />
           Smooth frame pacing (on = steadier frames, slight input delay)
+        </label>
+        <label class="check">
+          <input id="noMods" type="checkbox" />
+          Disable mods (pure base game — less RAM/VRAM, for weak PCs)
         </label>
         <div class="hint" id="presetHint"></div>
         <div class="hint" id="profileSummary"></div>
@@ -128,6 +136,7 @@
           <li>Single-stick RAM is bandwidth-limited: close heavy browser tabs while playing and prefer a 60 FPS cap over uncapped.</li>
           <li>Saves live in <code>%LOCALAPPDATA%\larp\data</code> (or a <code>data</code> folder beside the core in portable installs). Back them up before switching builds.</li>
           <li>After GPU/driver changes, stale caches hitch: use <strong>Clear shader cache</strong>, then Prepare shaders again.</li>
+          <li>One RAM stick? Hit <strong>What's using RAM?</strong> on the checklist, close the big ones (browsers especially), then use the Potato (720p/30) or Low RAM (1080p/30) preset with mods off — far smoother than 1080p/60 on a single stick.</li>
         </ul>
       </details>
 
@@ -140,6 +149,7 @@
         Crown continues the abandoned VODKA fork of larp. Get Crown only from
         this repository's Releases — always verify SHA256SUMS.txt.
         Launcher version <span id="appVersion">…</span>
+        <div>Made by <strong>kingscottishdev</strong> · <span class="social">kingscottis1Lives</span></div>
       </footer>
     </main>
     <script src="./src/main.js" defer></script>

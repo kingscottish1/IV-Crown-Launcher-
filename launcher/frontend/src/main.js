@@ -7,7 +7,7 @@ const els = {
   coreStatus: $("coreStatus"), corePath: $("corePath"),
   gamePath: $("gamePath"), coreOverride: $("coreOverride"),
   preset: $("preset"), resolution: $("resolution"), frameRate: $("frameRate"),
-  pacing: $("pacing"), statusLine: $("statusLine"),
+  pacing: $("pacing"), noMods: $("noMods"), statusLine: $("statusLine"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
 };
@@ -16,6 +16,14 @@ const PRESET_HINTS = {
   "3060-low-vram": {
     resolution: "1920x1080", frameRate: "60",
     text: "RTX 3060 low-VRAM: Series S profile at 1080p, 60 FPS cap. Maximum headroom for slideshow-free play on 16 GB RAM; raise the cap or resolution only if the overlay shows spare VRAM.",
+  },
+  "low-ram": {
+    resolution: "1920x1080", frameRate: "30",
+    text: "Low RAM (single stick): Series S at 1080p but capped to 30 FPS. The cap is the trick — steady streaming load, no VRAM/RAM spikes from uncapped frames. Turn mods off below if it still hitches.",
+  },
+  potato: {
+    resolution: "1280x720", frameRate: "30",
+    text: "Potato PC: Series S at 720p / 30 FPS — the 'turn everything down and it just runs' preset. Add mods-off below for maximum headroom on very weak machines.",
   },
   "series-s": {
     resolution: "", frameRate: "",
@@ -54,6 +62,7 @@ function collect() {
     resolution: els.resolution.value.trim(),
     frame_rate: els.frameRate.value.trim(),
     frame_pacing: els.pacing.checked,
+    no_mods: els.noMods.checked,
   };
 }
 
@@ -64,6 +73,7 @@ function apply(settings) {
   els.resolution.value = settings.resolution || "";
   els.frameRate.value = settings.frame_rate || "";
   els.pacing.checked = settings.frame_pacing !== false;
+  els.noMods.checked = settings.no_mods === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -80,6 +90,14 @@ function formatBytes(bytes) {
 let lastCaches = [];
 
 async function refreshSetup() {
+  let ramLine = "";
+  try {
+    const ram = await invoke("ram_info");
+    if (ram && ram.total_mb > 0) {
+      ramLine =
+        "RAM: " + formatBytes(ram.free_mb * 1048576) + " free of " + formatBytes(ram.total_mb * 1048576);
+    }
+  } catch (e) { /* advisory */ }
   try {
     const s = await invoke("setup_status", { coreOverride: els.coreOverride.value.trim() });
     const lines = [];
@@ -87,6 +105,7 @@ async function refreshSetup() {
       (s.core_found ? "✓ Core: " : "✗ Core: not found beside the launcher") +
       (s.core_found ? s.core_path + (s.core_legacy ? " (legacy vodka.exe — a copy renamed to crown.exe works too)" : " (crown.exe)") : "")
     );
+    if (ramLine) lines.push(ramLine);
     if (s.game_path) {
       lines.push("✓ Game: " + s.game_path);
     } else if (s.game_candidates && s.game_candidates.length) {
@@ -177,6 +196,7 @@ async function init() {
   els.gamePath.addEventListener("change", save);
   els.coreOverride.addEventListener("change", save);
 
+  let launchArmed = false;
   let logTimer = null;
   const startLogTimer = () => {
     stopLogTimer();
@@ -187,6 +207,20 @@ async function init() {
   };
 
   els.launchBtn.addEventListener("click", async () => {
+    if (!launchArmed) {
+      try {
+        const ram = await invoke("ram_info");
+        if (ram && ram.total_mb > 0 && ram.free_mb < 4096) {
+          launchArmed = true;
+          setStatus(
+            "Only " + formatBytes(ram.free_mb * 1048576) + " RAM free — close heavy apps (check What's using RAM?), then click Launch again to start anyway."
+          );
+          setTimeout(() => { launchArmed = false; }, 8000);
+          return;
+        }
+      } catch (e) { /* guard is advisory */ }
+    }
+    launchArmed = false;
     els.launchBtn.disabled = true;
     try {
       await save();
@@ -238,7 +272,7 @@ async function init() {
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
@@ -349,6 +383,15 @@ async function init() {
       await navigator.clipboard.writeText(await invoke("diagnostics"));
       setStatus("Diagnostics copied — personal paths removed, safe to paste in an issue.");
     } catch (e) { setStatus("Diagnostics failed: " + e); }
+  });
+
+  $("ramAppsBtn").addEventListener("click", async () => {
+    try {
+      const apps = await invoke("top_memory_apps");
+      $("ramApps").textContent = apps && apps.length
+        ? "Biggest memory users:\n" + apps.join("\n") + "\nClose the big ones, then Launch."
+        : "Couldn't list memory users on this system.";
+    } catch (e) { setStatus("RAM check failed: " + e); }
   });
 
   $("openGameBtn").addEventListener("click", async () => {

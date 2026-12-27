@@ -32,6 +32,8 @@ struct Settings {
     frame_rate: String,
     /// Smooth frame pacing (core default: on).
     frame_pacing: bool,
+    /// LARP_NO_MODS=1: run without mods (less RAM/VRAM on weak PCs).
+    no_mods: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             resolution: "1920x1080".to_string(),
             frame_rate: "60".to_string(),
             frame_pacing: true,
+            no_mods: false,
         }
     }
 }
@@ -222,7 +225,7 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
     cmd.arg("run").arg(&game_file).arg("--execute");
     match settings.preset.as_str() {
         // The 3060 low-VRAM preset rides on the Series S console profile.
-        "3060-low-vram" | "series-s" => {
+        "3060-low-vram" | "series-s" | "potato" | "low-ram" => {
             cmd.arg("--console").arg("series-s");
         }
         "series-x" => {
@@ -231,6 +234,9 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
         _ => {}
     }
     apply_env(&mut cmd, &settings, true);
+    if settings.no_mods {
+        cmd.env("LARP_NO_MODS", "1");
+    }
 
     let pid = spawn_to_log(&mut cmd, &state)?;
     Ok(format!(
@@ -967,7 +973,7 @@ fn diagnostics() -> String {
     }
     let sys = system_info();
     let mut text = format!(
-        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
+        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {} no_mods: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
         env!("CARGO_PKG_VERSION"),
         core_name,
         game_name,
@@ -975,6 +981,7 @@ fn diagnostics() -> String {
         if settings.resolution.trim().is_empty() { "core default".to_string() } else { settings.resolution.trim().to_string() },
         if settings.frame_rate.trim().is_empty() { "unlimited".to_string() } else { settings.frame_rate.trim().to_string() },
         settings.frame_pacing,
+        settings.no_mods,
         sys.gpu,
         sys.vram,
         sys.driver,
@@ -1046,6 +1053,143 @@ fn open_data_folder(kind: String) -> Result<String, String> {
     Ok(format!("Opened {}", dir.display()))
 }
 
+#[derive(Serialize)]
+struct RamInfo {
+    free_mb: u32,
+    total_mb: u32,
+}
+
+#[cfg(windows)]
+fn ram_info_impl() -> RamInfo {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        dw_length: u32,
+        dw_memory_load: u32,
+        ull_total_phys: u64,
+        ull_avail_phys: u64,
+        ull_total_page_file: u64,
+        ull_avail_page_file: u64,
+        ull_total_virtual: u64,
+        ull_avail_virtual: u64,
+        ull_avail_extended_virtual: u64,
+    }
+    extern "system" {
+        fn GlobalMemoryStatusEx(m: *mut MemoryStatusEx) -> i32;
+    }
+    let mut m = MemoryStatusEx {
+        dw_length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        dw_memory_load: 0,
+        ull_total_phys: 0,
+        ull_avail_phys: 0,
+        ull_total_page_file: 0,
+        ull_avail_page_file: 0,
+        ull_total_virtual: 0,
+        ull_avail_virtual: 0,
+        ull_avail_extended_virtual: 0,
+    };
+    let ok = unsafe { GlobalMemoryStatusEx(&mut m) };
+    if ok != 0 && m.ull_total_phys > 0 {
+        RamInfo {
+            free_mb: (m.ull_avail_phys / (1024 * 1024)) as u32,
+            total_mb: (m.ull_total_phys / (1024 * 1024)) as u32,
+        }
+    } else {
+        RamInfo { free_mb: 0, total_mb: 0 }
+    }
+}
+
+#[cfg(not(windows))]
+fn ram_info_impl() -> RamInfo {
+    let mut total_mb: u32 = 0;
+    let mut free_mb: u32 = 0;
+    if let Ok(text) = fs::read_to_string("/proc/meminfo") {
+        for line in text.lines() {
+            let mut it = line.split_whitespace();
+            let key = it.next().unwrap_or("");
+            let val_kb: u32 = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            match key {
+                "MemTotal:" => total_mb = val_kb / 1024,
+                "MemAvailable:" => free_mb = val_kb / 1024,
+                _ => {}
+            }
+        }
+    }
+    RamInfo { free_mb, total_mb }
+}
+
+#[tauri::command]
+fn ram_info() -> RamInfo {
+    ram_info_impl()
+}
+
+#[cfg(windows)]
+fn parse_csv_line(line: &str) -> Vec<String> {
+    let mut fields: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    for ch in line.chars() {
+        match ch {
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                fields.push(cur.trim().to_string());
+                cur.clear();
+            }
+            _ => cur.push(ch),
+        }
+    }
+    fields.push(cur.trim().to_string());
+    fields
+}
+
+#[cfg(windows)]
+fn top_memory_apps_impl() -> Vec<String> {
+    let mut cmd = Command::new("tasklist");
+    cmd.args(["/FO", "CSV", "/NH"]);
+    hide_console(&mut cmd);
+    let out = match cmd.output() {
+        Ok(o) => o,
+        Err(_) => return Vec::new(),
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut apps: Vec<(String, u64)> = Vec::new();
+    for line in text.lines() {
+        let fields = parse_csv_line(line);
+        if fields.len() < 5 {
+            continue;
+        }
+        let name = fields[0].clone();
+        if name == "System Idle Process" {
+            continue;
+        }
+        let mem_clean = fields[4].replace(',', "");
+        let kb: u64 = mem_clean
+            .trim_end_matches(" K")
+            .trim()
+            .parse()
+            .unwrap_or(0);
+        if kb > 0 {
+            apps.push((name, kb));
+        }
+    }
+    apps.sort_by(|a, b| b.1.cmp(&a.1));
+    apps.truncate(5);
+    apps.iter()
+        .map(|(name, kb)| format!("{name} — {} MB", kb / 1024))
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn top_memory_apps_impl() -> Vec<String> {
+    Vec::new()
+}
+
+/// The five biggest memory users right now (Windows `tasklist`), for
+/// the "close heavy apps before playing" moment on 1-stick systems.
+#[tauri::command]
+fn top_memory_apps() -> Vec<String> {
+    top_memory_apps_impl()
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -1076,7 +1220,9 @@ fn main() {
             clear_log,
             system_info,
             diagnostics,
-            open_data_folder
+            open_data_folder,
+            ram_info,
+            top_memory_apps
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

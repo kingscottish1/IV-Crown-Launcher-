@@ -83,6 +83,12 @@ hardware snapshot (GPU/VRAM/driver via `nvidia-smi`, CPU threads, OS),
 line, large-cache advice, and **Copy diagnostics** (core/game basenames,
 hardware, missing runtimes, log tail — personal paths redacted).
 
+Low-PC kit: **Potato** (720p/30) and **Low RAM** (1080p/30) presets,
+a disable-mods toggle (`LARP_NO_MODS=1`), a free-RAM readout with a
+pre-launch low-memory warning (second click starts anyway), and a
+**What's using RAM?** list so you can close heavy apps before
+playing. The header/footer credit kingscottishdev / kingscottis1Lives.
+
 ## Status
 
 **1.0.0 production hardening.** Hardened for release: tightened CSP,

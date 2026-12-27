@@ -79,7 +79,8 @@ footer.hint { text-align: center; }
 button.arm { background: #7a3b06; border-color: #b35c12; }
 summary { cursor: pointer; }
 .tips li { margin: 6px 0; }
-#setupList, #cacheInfo { white-space: pre-line; }
+#setupList, #cacheInfo, #sysInfo, #ramApps { white-space: pre-line; }
 .cand { display: block; width: 100%; text-align: left; margin-top: 6px; word-break: break-all; }
+.social { color: var(--accent); font-weight: 600; }
 .links { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
