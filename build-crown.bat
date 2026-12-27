@@ -5,33 +5,20 @@ echo ============================================
 echo  Crown launcher - native local build + run
 echo  Builds crown-launcher.exe on THIS PC and
 echo  starts it. No browser, no server needed.
-echo  This window stays open so you can read
-echo  any errors.
+echo.
+echo  Missing tools (Rust, Node.js, WebView2,
+echo  C++ build tools) download AUTOMATICALLY
+echo  from their official sites - first run
+echo  takes longer, later runs are fast.
+echo  If Windows asks permission, click Yes.
 echo ============================================
 echo.
-set "FAILED=0"
-where cargo >nul 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\build.ps1"
 if errorlevel 1 (
-    echo [MISSING] Rust / Cargo not found on this PC.
-    echo Install Rust from https://rustup.rs/ then double-click this file again.
-    set "FAILED=1"
-)
-where node >nul 2>nul
-if errorlevel 1 (
-    echo [MISSING] Node.js not found on this PC.
-    echo Install Node.js 20 or newer from https://nodejs.org/ then double-click this file again.
-    set "FAILED=1"
-)
-if "%FAILED%"=="0" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\build.ps1"
-    if errorlevel 1 (
-        echo.
-        echo BUILD FAILED - the error is shown above.
-        echo Copy that text and paste it to Crown support.
-        set "FAILED=1"
-    )
-)
-if "%FAILED%"=="0" (
+    echo.
+    echo BUILD FAILED - the error is shown above.
+    echo Copy that text and paste it to Crown support.
+) else (
     if exist "%~dp0crown-launcher.exe" (
         echo.
         echo Starting Crown launcher...

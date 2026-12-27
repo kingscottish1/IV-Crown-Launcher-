@@ -1,26 +1,129 @@
 <#
 .SYNOPSIS
-One-click Crown launcher build: checks prerequisites, installs npm
-dependencies if needed, builds the release launcher with Tauri, and
-copies crown-launcher.exe to the repository root beside the core.
+One-click Crown launcher build: auto-installs missing prerequisites
+(Rust via rustup, Node.js LTS, WebView2, Visual Studio C++ build
+tools - official sources only), installs npm dependencies, builds
+the release launcher with Tauri, and copies crown-launcher.exe to
+the repository root beside the core.
 .PARAMETER SkipCopy
 Only build; do not copy the exe to the repository root.
+.PARAMETER SkipTools
+Skip prerequisite auto-install and use your own managed toolchain.
 .EXAMPLE
 .\launcher\build.ps1
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipCopy
+    [switch]$SkipCopy,
+    [switch]$SkipTools
 )
 
 $ErrorActionPreference = 'Stop'
+# PS 5.1 can negotiate TLS 1.0; rustup/nodejs.org/GitHub require 1.2+.
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Set-Location $PSScriptRoot
 
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    throw 'Rust (cargo) not found. Install it from https://rustup.rs/ then re-run this script.'
+function Refresh-Path {
+    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path = "$machine;$user"
+    $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+    if (Test-Path -LiteralPath $cargoBin) {
+        $env:Path = "$cargoBin;$env:Path"
+    }
 }
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    throw 'Node.js not found. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.'
+
+function Invoke-Download {
+    param([string]$Url, [string]$OutFile)
+    Write-Host "Downloading $Url"
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+}
+
+function Install-Rust {
+    Write-Host '[AUTO] Rust not found - downloading the official rustup installer from rustup.rs (one-time)...'
+    $exe = Join-Path $env:TEMP 'crown-rustup-init.exe'
+    Invoke-Download 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' $exe
+    & $exe -y --default-toolchain stable
+    if ($LASTEXITCODE -ne 0) { throw "rustup installer failed with exit code $LASTEXITCODE. Install Rust manually from https://rustup.rs/ then re-run this script." }
+    Refresh-Path
+}
+
+function Install-Node {
+    Write-Host '[AUTO] Node.js not found - installing Node.js LTS (one-time)...'
+    $done = $false
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements --silent
+        if ($LASTEXITCODE -eq 0) { $done = $true }
+    }
+    if (-not $done) {
+        Write-Host '[AUTO] winget path unavailable - downloading the official Node.js LTS installer from nodejs.org...'
+        $index = Invoke-RestMethod 'https://nodejs.org/dist/index.json'
+        $lts = $index | Where-Object { $_.lts } | Select-Object -First 1
+        if (-not $lts) { throw 'Could not find a Node.js LTS release at nodejs.org. Install Node.js manually from https://nodejs.org/ then re-run.' }
+        $version = $lts.version
+        $msi = Join-Path $env:TEMP "crown-node-$version-x64.msi"
+        Invoke-Download "https://nodejs.org/dist/$version/node-$version-x64.msi" $msi
+        $proc = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
+        if ($proc.ExitCode -ne 0) { throw "Node.js installer failed with exit code $($proc.ExitCode). Install Node.js manually from https://nodejs.org/ then re-run." }
+    }
+    Refresh-Path
+}
+
+function Test-WebView2 {
+    $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    $keys = @(
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid",
+        "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid",
+        "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid"
+    )
+    foreach ($key in $keys) {
+        if (Test-Path -LiteralPath $key) {
+            $pv = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).pv
+            if ($pv) { return $true }
+        }
+    }
+    return $false
+}
+
+function Install-WebView2 {
+    Write-Host '[AUTO] Microsoft Edge WebView2 runtime not found - downloading the official evergreen installer (one-time)...'
+    $exe = Join-Path $env:TEMP 'crown-webview2-setup.exe'
+    Invoke-Download 'https://go.microsoft.com/fwlink/p/?LinkID=2124703' $exe
+    $proc = Start-Process $exe -ArgumentList '/silent', '/install' -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "WebView2 installer failed with exit code $($proc.ExitCode). Install it from https://developer.microsoft.com/en-us/microsoft-edge/webview2/ then re-run." }
+}
+
+function Test-VcTools {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path -LiteralPath $vswhere) {
+        $found = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+        if ($found) { return $true }
+    }
+    return $false
+}
+
+function Install-VcTools {
+    Write-Host '[AUTO] Visual Studio C++ build tools not found - downloading the official Microsoft bootstrapper.'
+    Write-Host '[AUTO] This is a large one-time download (several GB) and Windows may ask for permission - click Yes.'
+    $exe = Join-Path $env:TEMP 'crown-vs-buildtools.exe'
+    Invoke-Download 'https://aka.ms/vs/17/release/vs_BuildTools.exe' $exe
+    $proc = Start-Process $exe -ArgumentList '--passive', '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended' -Wait -PassThru
+    # 3010 = success, reboot pending.
+    if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) { throw "Visual Studio Build Tools installer failed with exit code $($proc.ExitCode). Install manually from https://visualstudio.microsoft.com/downloads/ (Build Tools, VC++ workload) then re-run." }
+}
+
+Refresh-Path
+if (-not $SkipTools) {
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Install-Rust }
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Rust (cargo) still not found after install. Install it from https://rustup.rs/ then re-run this script.' }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Install-Node }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js still not found after install. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.' }
+    if (-not (Test-WebView2)) { Install-WebView2 }
+    if (-not (Test-VcTools)) { Install-VcTools }
+    Write-Host 'All build prerequisites ready.'
+} else {
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Rust (cargo) not found. Install it from https://rustup.rs/ then re-run this script.' }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js not found. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.' }
 }
 
 if (Test-Path -LiteralPath 'package-lock.json') {

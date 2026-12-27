@@ -39,13 +39,16 @@ and the runtime folders beside it — copy that folder anywhere and
 double-click `crown-launcher.exe`.
 
 Shortcut alternative: double-click `build.ps1` in this folder — it
-checks for Rust/Node, installs npm dependencies if needed, runs the
+auto-installs missing prerequisites from official sources only
+(Rust via rustup.rs, Node.js LTS via winget/nodejs.org, WebView2,
+Visual Studio C++ build tools), installs npm dependencies if needed, runs the
 release build, and copies `crown-launcher.exe` to the repository
 root beside the core so you can run it immediately.
 
-You need: Rust (rustup), Node.js 20+, and the Microsoft Edge WebView2
-Runtime (preinstalled on Windows 11; install the Evergreen runtime on
-older systems).
+Tools involved (downloaded automatically when missing, official
+sources only): Rust (rustup), Node.js 20+, the Microsoft Edge WebView2
+Runtime (preinstalled on Windows 11; evergreen bootstrapper on older
+systems), and the Visual Studio C++ build tools (MSVC linker).
 
 ```powershell
 cd launcher
