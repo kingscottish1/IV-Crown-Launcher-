@@ -12,6 +12,7 @@
         <h1>👑 Crown</h1>
         <p class="sub">Lightweight launcher by kingscottishdev · built for low VRAM / low RAM systems</p>
       </header>
+      <div id="settingHelp" class="hint">Hover or tap any setting to see what it does — FPS/VRAM impact included.</div>
 
       <section class="card">
         <div class="row between">
@@ -196,6 +197,93 @@
               <option value="off">Game default (potato saver)</option>
             </select>
           </div>
+          <div>
+            <label class="label" for="reflexSel">NVIDIA Reflex</label>
+            <select id="reflexSel">
+              <option value="">Core default</option>
+              <option value="off">Off</option>
+              <option value="on">On</option>
+              <option value="boost">On + Boost (max clocks)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="vsyncSel">VSync</label>
+            <select id="vsyncSel">
+              <option value="">Core default</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="renderScaleSel">Render scale</label>
+            <select id="renderScaleSel">
+              <option value="">Title default (1/1)</option>
+              <option value="1/2">1/2 — big FPS win</option>
+              <option value="2/3">2/3</option>
+              <option value="3/4">3/4</option>
+              <option value="5/6">5/6</option>
+              <option value="7/8">7/8</option>
+              <option value="9/10">9/10</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="drawSel">Draw distance</label>
+            <select id="drawSel">
+              <option value="">Core default</option>
+              <option value="150">150%</option>
+              <option value="125">125%</option>
+              <option value="100">100%</option>
+              <option value="75">75% — less stutter</option>
+              <option value="50">50% — potato</option>
+              <option value="25">25% — minimum</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="trafficSel">Traffic density</label>
+            <select id="trafficSel">
+              <option value="">Core default</option>
+              <option value="150">150%</option>
+              <option value="100">100%</option>
+              <option value="75">75%</option>
+              <option value="50">50%</option>
+              <option value="25">25%</option>
+              <option value="10">10% — smooth driving</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="crowdSel">Pedestrian density</label>
+            <select id="crowdSel">
+              <option value="">Core default</option>
+              <option value="150">150%</option>
+              <option value="100">100%</option>
+              <option value="75">75%</option>
+              <option value="50">50%</option>
+              <option value="25">25%</option>
+              <option value="10">10% — smooth crowds</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="perfOverlaySel">Performance overlay</label>
+            <select id="perfOverlaySel">
+              <option value="">Saved preference</option>
+              <option value="off">Off</option>
+              <option value="simple">Simple</option>
+              <option value="full">Full</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="panelKeySel">Overlay key</label>
+            <select id="panelKeySel">
+              <option value="">Auto (F9)</option>
+              <option value="f9">F9</option>
+              <option value="f12">F12</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="dlssPresetInput">DLSS preset (letter)</label>
+            <input id="dlssPresetInput" type="text" spellcheck="false" placeholder="Auto" maxlength="2" />
+          </div>
         </div>
         <label class="check">
           <input id="rrToggle" type="checkbox" />
@@ -208,6 +296,22 @@
         <label class="check">
           <input id="fullReflToggle" type="checkbox" />
           Full-detail reflections (costs some FPS)
+        </label>
+        <label class="check">
+          <input id="ultrawideToggle" type="checkbox" />
+          Ultrawide options (uw-options.ini — only with Resolution on Auto/empty)
+        </label>
+        <label class="check">
+          <input id="letterboxToggle" type="checkbox" />
+          Remove letterboxing
+        </label>
+        <label class="check">
+          <input id="hdrToggle" type="checkbox" />
+          HDR output
+        </label>
+        <label class="check">
+          <input id="asyncToggle" type="checkbox" />
+          Async compute (small FPS win on most drivers)
         </label>
         <div class="hint">These set documented core variables for this launch. Upscaler <em>mode</em>, draw distance and traffic/pedestrian densities live in the core's settings.ini — those are the F10 live tweaks below.</div>
       </section>
@@ -245,6 +349,7 @@
           <li><strong>Texture quality/detail:</strong> lower saves VRAM fast (each level-down cuts nearest-texture memory by ~75%).</li>
           <li><strong>Ray Reconstruction / Raw reflections:</strong> off on potato, on for beast PCs.</li>
           <li>Frame generation (2x) can also be flipped in F10; DLSS FG is the best-looking on RTX 30/40. Changes in F10 save to settings.ini for next launch.</li>
+          <li><strong>Also in F10:</strong> temporal anti-aliasing, motion blur strength/limit, gamma, DLSS model preset — small dials, same idea: turn down for FPS, up for looks.</li>
         </ul>
       </details>
 

@@ -12,6 +12,11 @@ const els = {
   texDetailSel: $("texDetailSel"), texSharpSel: $("texSharpSel"), sharpenSel: $("sharpenSel"),
   displaySel: $("displaySel"), anisoSel: $("anisoSel"),
   rrToggle: $("rrToggle"), rawToggle: $("rawToggle"), fullReflToggle: $("fullReflToggle"),
+  reflexSel: $("reflexSel"), vsyncSel: $("vsyncSel"), renderScaleSel: $("renderScaleSel"),
+  drawSel: $("drawSel"), trafficSel: $("trafficSel"), crowdSel: $("crowdSel"),
+  perfOverlaySel: $("perfOverlaySel"), panelKeySel: $("panelKeySel"), dlssPresetInput: $("dlssPresetInput"),
+  ultrawideToggle: $("ultrawideToggle"), letterboxToggle: $("letterboxToggle"),
+  hdrToggle: $("hdrToggle"), asyncToggle: $("asyncToggle"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
 };
@@ -66,8 +71,68 @@ function updateProfileSummary() {
     "Profile: " + prof + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off");
 }
 
+const HELP_TEXT = {
+  preset: "Console quality profile passed to the core. Series S is lighter, Series X is heavier. Custom passes nothing (core default). Affects FPS a lot.",
+  resolution: "Output resolution. Lower = more FPS, softer picture. At 1080p with DLSS Quality the game renders at 720p internally. Empty = core/title default.",
+  frameRate: "FPS cap. A lower cap smooths streaming spikes and saves RAM/VRAM; higher suits strong PCs and high-refresh monitors.",
+  pacing: "Smooth frame pacing: evens out frame times below the cap to cut stutter. May add a little input delay. (Core setting frame_pacing / LARP_FRAME_PACING.)",
+  noMods: "Disable mods (LARP_NO_MODS=1): pure base game. Less RAM/VRAM and no mod hitches — also the first troubleshooting step.",
+  highPriority: "Raise the game process to High priority after launch (best effort). Can steady frame times on a busy PC; background apps get less CPU.",
+  gamePath: "Your copy of the game: the .exe or its folder. Drag and drop onto the window also works. Find my game scans the usual places.",
+  coreOverride: "Optional core location. Blank = crown.exe first, then legacy vodka.exe beside the launcher.",
+  launchBtn: "Starts the core with everything above. Settings are read at click time, so changes apply to the next launch.",
+  stopBtn: "Stops the running core (or shader preparation) process tree.",
+  profileName: "Name for saving the current mix of every setting on this page.",
+  profileSelect: "Pick a saved profile to load it instantly. Blank = no profile loaded.",
+  upscalerSel: "Upscaler tech: DLSS is usually best on RTX, FSR suits weaker/older GPUs, XeSS is the Intel option, Off uses the game TAAU (720p render at 1080p out). Affects FPS a lot.",
+  fgSel: "Frame generation 2x: AI frames between real ones for higher displayed FPS. Needs a decent base FPS first and works best with Reflex on.",
+  fgGenSel: "Which tech generates the extra frames: DLSS FG (best quality on RTX), FSR FG (any GPU), XeSS FG.",
+  texDetailSel: "Texture detail: each level down cuts nearest-texture VRAM by about 75%. The easiest VRAM saver in the menu — try 1-2 levels down on 8 GB cards.",
+  texSharpSel: "Texture sharpness: Sharp is the title default detail; Soft reduces shimmer on gratings and fabric; Off looks blurrier.",
+  sharpenSel: "Upscaler sharpening strength, off to 1.0. Cheap and VRAM-free; too much makes edges harsh.",
+  displaySel: "Display mode: Borderless is flip-model fullscreen with instant Alt+Tab; Windowed is a movable window. Alt+Enter toggles in game.",
+  anisoSel: "16x anisotropic filtering keeps roads and floors sharp at low angles. Off uses the game lower levels and saves a little GPU/prep work.",
+  rrToggle: "Ray Reconstruction (Beta): DLSS denoises ray-traced reflections and shadows. Looks better, costs FPS and VRAM. Needs nvngx_dlssd.dll.",
+  rawToggle: "Raw reflections: traced at full render size and cleaned by Ray Reconstruction. Sharper water/glass, costs FPS and VRAM, needs RR on at launch.",
+  fullReflToggle: "Full-detail reflections at every quality level, like the game Ultra setting. Costs some FPS, no shader rebuild.",
+  reflexSel: "NVIDIA Reflex lowers input delay a lot by keeping the CPU from queuing frames ahead of the GPU. Boost also holds GPU clocks high, at more power draw.",
+  vsyncSel: "VSync on removes tearing but can add input delay; off is most responsive. The FPS cap plus pacing usually handles tearing better.",
+  renderScaleSel: "Render scale: render at a fraction of the output, then upscale. 1/2 is a huge FPS win on weak GPUs with a softer picture.",
+  drawSel: "Draw distance scale: lower fixes streaming stutter, especially on single-stick RAM. Also tweakable live in F10.",
+  trafficSel: "Traffic density scale: road and parked vehicle spawn density. Lower cuts CPU simulation and draw load — smoother driving.",
+  crowdSel: "Pedestrian density scale: lower means smoother gameplay in crowds and less CPU load.",
+  perfOverlaySel: "Performance overlay starting mode: Simple or Full shows FPS, VRAM and frame times. F9 cycles it in game.",
+  panelKeySel: "Performance overlay key (default F9). Off disables the shortcut only; the overlay itself stays available in settings.",
+  dlssPresetInput: "DLSS AI model preset letter (Advanced). Blank = Auto. Each preset trades sharpness against stability; demanding presets can stutter on weaker GPUs.",
+  ultrawideToggle: "Ultrawide options (uw-options.ini): enables ultrawide fixes and custom res/fov/hud. Only takes effect with Resolution empty/Auto. Off for normal 16:9.",
+  letterboxToggle: "Remove letterboxing bars.",
+  hdrToggle: "HDR output where your display supports it.",
+  asyncToggle: "Async compute: overlaps compute work with graphics on the GPU. Usually a small FPS win on modern drivers.",
+  "profile-maxfps": "Max FPS: Potato preset + FSR + textures down 2 + mods off. Highest FPS, softest picture.",
+  "profile-performance": "Performance: Low RAM preset + DLSS + textures down 1. Smooth on modest PCs.",
+  "profile-balanced": "Balanced: 3060 Low-VRAM preset + DLSS Quality textures. The sweet spot for a 12 GB 3060.",
+  "profile-quality": "Quality: Ultra preset + DLSS + Ray Reconstruction + full reflections. Looks best, costs FPS/VRAM.",
+  "profile-custom": "Custom: no console profile passed; every field below is yours to set.",
+};
+
+function wireHelp() {
+  const attach = (el, text) => {
+    const show = () => { $("settingHelp").textContent = text; };
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("focus", show);
+  };
+  for (const [id, text] of Object.entries(HELP_TEXT)) {
+    const el = document.getElementById(id);
+    if (el) attach(el, text);
+  }
+  document.querySelectorAll(".profile-btn").forEach((btn) => {
+    const text = HELP_TEXT["profile-" + btn.getAttribute("data-profile")];
+    if (text) attach(btn, text);
+  });
+}
+
 const QUICK_PROFILES = {
-  maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true },
+  maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "50", crowd_density: "50", render_scale: "1/2" },
   performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false },
   balanced: { preset: "3060-low-vram", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
   quality: { preset: "ultra", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
@@ -91,6 +156,10 @@ function applyQuickProfile(key) {
     if (p.ray_reconstruction !== undefined) els.rrToggle.checked = p.ray_reconstruction;
     if (p.raw_reflections !== undefined) els.rawToggle.checked = p.raw_reflections;
     if (p.full_reflections !== undefined) els.fullReflToggle.checked = p.full_reflections;
+    if (p.draw_scale !== undefined) els.drawSel.value = p.draw_scale;
+    if (p.traffic_density !== undefined) els.trafficSel.value = p.traffic_density;
+    if (p.crowd_density !== undefined) els.crowdSel.value = p.crowd_density;
+    if (p.render_scale !== undefined) els.renderScaleSel.value = p.render_scale;
   }
   updateProfileSummary();
   save();
@@ -138,6 +207,19 @@ function collect() {
     ray_reconstruction: els.rrToggle.checked,
     raw_reflections: els.rawToggle.checked,
     full_reflections: els.fullReflToggle.checked,
+    reflex: els.reflexSel.value,
+    vsync: els.vsyncSel.value,
+    render_scale: els.renderScaleSel.value,
+    draw_scale: els.drawSel.value,
+    traffic_density: els.trafficSel.value,
+    crowd_density: els.crowdSel.value,
+    perf_overlay: els.perfOverlaySel.value,
+    panel_key: els.panelKeySel.value,
+    dlss_preset: els.dlssPresetInput.value.trim(),
+    ultrawide: els.ultrawideToggle.checked,
+    no_letterbox: els.letterboxToggle.checked,
+    hdr: els.hdrToggle.checked,
+    async_compute: els.asyncToggle.checked,
   };
 }
 
@@ -161,6 +243,19 @@ function apply(settings) {
   els.rrToggle.checked = settings.ray_reconstruction === true;
   els.rawToggle.checked = settings.raw_reflections === true;
   els.fullReflToggle.checked = settings.full_reflections === true;
+  els.reflexSel.value = settings.reflex || "";
+  els.vsyncSel.value = settings.vsync || "";
+  els.renderScaleSel.value = settings.render_scale || "";
+  els.drawSel.value = settings.draw_scale || "";
+  els.trafficSel.value = settings.traffic_density || "";
+  els.crowdSel.value = settings.crowd_density || "";
+  els.perfOverlaySel.value = settings.perf_overlay || "";
+  els.panelKeySel.value = settings.panel_key || "";
+  els.dlssPresetInput.value = settings.dlss_preset || "";
+  els.ultrawideToggle.checked = settings.ultrawide === true;
+  els.letterboxToggle.checked = settings.no_letterbox === true;
+  els.hdrToggle.checked = settings.hdr === true;
+  els.asyncToggle.checked = settings.async_compute === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -356,11 +451,12 @@ async function init() {
 
   $("appVersion").textContent = await invoke("app_version").catch(() => "…");
   refreshProfiles();
+  wireHelp();
 
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

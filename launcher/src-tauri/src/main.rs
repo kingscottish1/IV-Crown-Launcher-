@@ -49,6 +49,19 @@ struct Settings {
     ray_reconstruction: bool,
     raw_reflections: bool,
     full_reflections: bool,
+    reflex: String,
+    vsync: String,
+    render_scale: String,
+    draw_scale: String,
+    traffic_density: String,
+    crowd_density: String,
+    perf_overlay: String,
+    panel_key: String,
+    dlss_preset: String,
+    ultrawide: bool,
+    no_letterbox: bool,
+    hdr: bool,
+    async_compute: bool,
 }
 
 impl Default for Settings {
@@ -73,6 +86,19 @@ impl Default for Settings {
             ray_reconstruction: false,
             raw_reflections: false,
             full_reflections: false,
+            reflex: String::new(),
+            vsync: String::new(),
+            render_scale: String::new(),
+            draw_scale: String::new(),
+            traffic_density: String::new(),
+            crowd_density: String::new(),
+            perf_overlay: String::new(),
+            panel_key: String::new(),
+            dlss_preset: String::new(),
+            ultrawide: false,
+            no_letterbox: false,
+            hdr: false,
+            async_compute: false,
         }
     }
 }
@@ -255,6 +281,15 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     set("LARP_SECONDARY_MIP_BIAS", &settings.texture_sharpness);
     set("LARP_SHARPENING", &settings.sharpening);
     set("LARP_DISPLAY_MODE", &settings.display_mode);
+    set("LARP_REFLEX", &settings.reflex);
+    set("LARP_VSYNC", &settings.vsync);
+    set("LARP_UPSCALER_SCALE", &settings.render_scale);
+    set("LARP_DRAW_SCALE", &settings.draw_scale);
+    set("LARP_TRAFFIC_DENSITY", &settings.traffic_density);
+    set("LARP_CROWD_DENSITY", &settings.crowd_density);
+    set("LARP_PERF_OVERLAY", &settings.perf_overlay);
+    set("LARP_PANEL_KEY", &settings.panel_key);
+    set("LARP_DLSS_PRESET", &settings.dlss_preset);
     if settings.aniso == "off" {
         cmd.env("LARP_ANISO_16", "0");
     }
@@ -266,6 +301,18 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     }
     if settings.full_reflections {
         cmd.env("LARP_FULL_REFLECTIONS", "1");
+    }
+    if settings.ultrawide {
+        cmd.env("LARP_ULTRAWIDE", "1");
+    }
+    if settings.no_letterbox {
+        cmd.env("LARP_NO_LETTERBOX", "1");
+    }
+    if settings.hdr {
+        cmd.env("LARP_HDR", "1");
+    }
+    if settings.async_compute {
+        cmd.env("LARP_ASYNC_COMPUTE", "1");
     }
 }
 

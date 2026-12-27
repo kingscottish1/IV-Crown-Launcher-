@@ -104,7 +104,16 @@ densities live in the core's `settings.ini`, so those stay in-game
 F10 tweaks — the UI's F10 card lists what each dial does for FPS
 and stutter. Note the old Windows launcher clears some of these
 variables and writes settings.ini instead; on direct launches the
-variable wins, which is what this launcher relies on.
+variable wins, which is what this launcher relies on. Every
+control also carries a hover/focus explanation with its FPS/VRAM
+impact (mirroring the old launcher info cards), and the remaining
+dials from its Display/Advanced pages are covered the same
+documented-env way: NVIDIA Reflex, VSync, render scale, draw
+distance / traffic / pedestrian density, performance overlay +
+key, DLSS preset letter, ultrawide options, letterbox removal,
+HDR, async compute. PS5 Pro console quality has no discoverable
+core token (only series-s/series-x exist in the binary), so it is
+deliberately not offered rather than guessed.
 
 ## Status
 
