@@ -74,6 +74,57 @@ const els = {
   rrCheckToggle: $("rrCheckToggle"),
   keepDrawnToggle: $("keepDrawnToggle"), keepWorldToggle: $("keepWorldToggle"),
   quadPrewarmToggle: $("quadPrewarmToggle"), preloadAllBtn: $("preloadAllBtn"),
+  iniUpscalerModeSel: $("iniUpscalerModeSel"),
+  iniTaaSel: $("iniTaaSel"),
+  iniMotionBlurSel: $("iniMotionBlurSel"),
+  iniMotionBlurLimitSel: $("iniMotionBlurLimitSel"),
+  iniMotionBlurScaleSel: $("iniMotionBlurScaleSel"),
+  iniGammaSel: $("iniGammaSel"),
+  iniMenuKeySel: $("iniMenuKeySel"),
+  iniFpFovSel: $("iniFpFovSel"),
+  iniFrameWarpSel: $("iniFrameWarpSel"),
+  iniPerfAlertsSel: $("iniPerfAlertsSel"),
+  iniHdrPeakSel: $("iniHdrPeakSel"),
+  iniHdrBrightSel: $("iniHdrBrightSel"),
+  iniHdrBlackSel: $("iniHdrBlackSel"),
+  directional_shadow_qualitySel: $("directional_shadow_qualitySel"),
+  global_illumination_qualitySel: $("global_illumination_qualitySel"),
+  lighting_qualitySel: $("lighting_qualitySel"),
+  local_shadow_qualitySel: $("local_shadow_qualitySel"),
+  mirror_qualitySel: $("mirror_qualitySel"),
+  particle_qualitySel: $("particle_qualitySel"),
+  reflection_qualitySel: $("reflection_qualitySel"),
+  subsurface_scatter_qualitySel: $("subsurface_scatter_qualitySel"),
+  tessellationSel: $("tessellationSel"),
+  volumetrics_qualitySel: $("volumetrics_qualitySel"),
+  water_qualitySel: $("water_qualitySel"),
+  alpha_transmissionSel: $("alpha_transmissionSel"),
+  bvh_qualitySel: $("bvh_qualitySel"),
+  decal_qualitySel: $("decal_qualitySel"),
+  deepsurface_qualitySel: $("deepsurface_qualitySel"),
+  directional_screen_space_shadow_qualitySel: $("directional_screen_space_shadow_qualitySel"),
+  fur_display_qualitySel: $("fur_display_qualitySel"),
+  hair_simulation_qualitySel: $("hair_simulation_qualitySel"),
+  pom_qualitySel: $("pom_qualitySel"),
+  shadow_alpha_shadow_qualitySel: $("shadow_alpha_shadow_qualitySel"),
+  shadow_alpha_tinted_shadowsSel: $("shadow_alpha_tinted_shadowsSel"),
+  shadow_grass_shadowsSel: $("shadow_grass_shadowsSel"),
+  shadow_long_shadowsSel: $("shadow_long_shadowsSel"),
+  shadow_particle_shadowsSel: $("shadow_particle_shadowsSel"),
+  shadow_soft_shadowsSel: $("shadow_soft_shadowsSel"),
+  tree_qualitySel: $("tree_qualitySel"),
+  imposter_qualitySel: $("imposter_qualitySel"),
+  volumetrics_lighting_qualitySel: $("volumetrics_lighting_qualitySel"),
+  water_lighting_qualitySel: $("water_lighting_qualitySel"),
+  water_simulation_qualitySel: $("water_simulation_qualitySel"),
+  water_surface_wave_sim_qualitySel: $("water_surface_wave_sim_qualitySel"),
+  water_tessellation_qualitySel: $("water_tessellation_qualitySel"),
+  world_height_shadow_qualitySel: $("world_height_shadow_qualitySel"),
+  timecycle_qualitySel: $("timecycle_qualitySel"),
+  texture_streaming_qualitySel: $("texture_streaming_qualitySel"),
+  water_reflection_res_xSel: $("water_reflection_res_xSel"),
+  water_reflection_res_ySel: $("water_reflection_res_ySel"),
+  rainToggle: $("rainToggle"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
@@ -239,6 +290,57 @@ const HELP_TEXT = {
   keepWorldToggle: "Keep world load resident (LARP_KEEP_WORLD_LOAD=1): loaded world data is held instead of evicted as you travel. Core-internal preload switch — the closest thing to load-everything this engine has; the game still streams new areas, but revisits stay loaded. Costs RAM.",
   quadPrewarmToggle: "Prewarm quad pipeline variants at startup (LARP_QUAD_PREWARM=1): builds the quad-variant pipelines up front instead of on first sight. Pairs with Keep graphics pipelines = All. Slightly slower start, fewer first-visit hitches.",
   preloadAllBtn: "One click sets the load-everything-first combo: Full shader preparation, lazy pipelines OFF, keep all graphics pipelines, fastest texture streaming, adaptive mips on, 2048 MB kept mips, driver cache warm, filled levels + cull-first + all three preload switches on. Then press Prepare shaders (Full) once and Launch: first start is slower, play hitches far less. The world itself still streams as you travel — no launcher can preload a whole map into 16 GB — but shader-compile stutter, the main hitch source, is done before you play.",
+  iniUpscalerModeSel: "Upscaler mode (settings.ini upscaler_mode): the render-resolution step. Series S defaults to Quality (1280x720 rendered at 1920x1080 out), Series X to Performance. Native/DLAA on Series S is experimental up to 2560x1440. Biggest FPS lever in this card — Performance/Ultra Performance for weak GPUs.",
+  iniTaaSel: "Temporal anti-aliasing (settings.ini taa): 0 turns the title TAA off (the core preserves upscaler jitter unless LARP_ALLOW_TAA_OFF is set on a direct launch), 1 is the title default on. Leave Untouched unless you know why you are changing it.",
+  iniMotionBlurSel: "Motion blur on/off in the core settings.ini (1/0). Off = sharper fast camera moves and a tiny GPU saving.",
+  iniMotionBlurLimitSel: "Longest motion-blur streak (settings.ini motion_blur_limit, title default 16). Lower = shorter, subtler blur trails; higher = stronger effect at high speed.",
+  iniMotionBlurScaleSel: "Motion-blur strength as a factor of its length (settings.ini motion_blur_scale, title default 1). 0.25 is a faint hint of blur; 1 is full.",
+  iniGammaSel: "Picture gamma (settings.ini gamma 3-29, title default 15 = gamma 2.4). Higher = brighter washed picture, lower = darker contrastier. Pure looks dial, no FPS effect.",
+  iniMenuKeySel: "In-game settings key (settings.ini menu_key): which key opens the in-game Crown settings menu (F1-F4 or F10). Pick F1-F4 if F10 conflicts with another tool.",
+  iniFpFovSel: "First-person horizontal FOV at 16:9, 70-120 degrees (settings.ini first_person_fov). Wider = faster sense of speed, more distortion at edges. Works with First-person view on.",
+  iniFrameWarpSel: "Reflex 2 Frame Warp on/off (settings.ini frame_warp): experimental late-warp reprojection to your aim. Needs RTX + nvngx_latewarp + an upscaler; alone or with DLSS FG. Reach is the Frame Warp reach dial in the extras card.",
+  iniPerfAlertsSel: "Performance alerts mode (settings.ini perf_alerts): Auto warns only when VRAM, memory or shader compiling hurts FPS (F11 dismisses); Always shows what limits FPS; Off disables.",
+  iniHdrPeakSel: "HDR peak brightness in nits (settings.ini hdr_peak_brightness): match your display. 400-2000 in steps, or 2500/3000/4000. Title default 1000. Only with HDR on.",
+  iniHdrBrightSel: "HDR picture brightness 0-100 (settings.ini hdr_brightness, default 50): overall brightness inside the peak limit. Coarse steps here; fine steps live in F10 Display sliders.",
+  iniHdrBlackSel: "HDR black level 0-100 (settings.ini hdr_black_level, default 50): lower = deeper blacks. Coarse steps here; fine steps live in F10.",
+  rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
+  directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  global_illumination_qualitySel: "Global illumination quality (settings.ini global_illumination_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  lighting_qualitySel: "Lighting quality (settings.ini lighting_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  local_shadow_qualitySel: "Local shadow quality (settings.ini local_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  mirror_qualitySel: "Mirror quality (settings.ini mirror_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  particle_qualitySel: "Particle quality (settings.ini particle_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  reflection_qualitySel: "Reflection quality (settings.ini reflection_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  subsurface_scatter_qualitySel: "Subsurface scattering (settings.ini subsurface_scatter_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  tessellationSel: "Tessellation (settings.ini tessellation): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  volumetrics_qualitySel: "Volumetrics quality (settings.ini volumetrics_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_qualitySel: "Water quality (settings.ini water_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  alpha_transmissionSel: "Light through thin surfaces (settings.ini alpha_transmission): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  bvh_qualitySel: "Ray-tracing structure quality (settings.ini bvh_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  decal_qualitySel: "Decal quality (settings.ini decal_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  deepsurface_qualitySel: "Deep surface quality (settings.ini deepsurface_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  directional_screen_space_shadow_qualitySel: "Sun screen-space shadows (settings.ini directional_screen_space_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  fur_display_qualitySel: "Fur display quality (settings.ini fur_display_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  hair_simulation_qualitySel: "Hair simulation quality (settings.ini hair_simulation_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  pom_qualitySel: "Parallax occlusion quality (settings.ini pom_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_alpha_shadow_qualitySel: "See-through shadow quality (settings.ini shadow_alpha_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_alpha_tinted_shadowsSel: "Tinted see-through shadows (settings.ini shadow_alpha_tinted_shadows): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_grass_shadowsSel: "Grass shadows (settings.ini shadow_grass_shadows): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_long_shadowsSel: "Long shadows (settings.ini shadow_long_shadows): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_particle_shadowsSel: "Particle shadows (settings.ini shadow_particle_shadows): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  shadow_soft_shadowsSel: "Soft shadows (settings.ini shadow_soft_shadows): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  tree_qualitySel: "Tree quality (settings.ini tree_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  imposter_qualitySel: "Imposter quality (settings.ini imposter_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  volumetrics_lighting_qualitySel: "Volumetric lighting quality (settings.ini volumetrics_lighting_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_lighting_qualitySel: "Water lighting quality (settings.ini water_lighting_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_simulation_qualitySel: "Water simulation quality (settings.ini water_simulation_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_surface_wave_sim_qualitySel: "Water wave simulation (settings.ini water_surface_wave_sim_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_tessellation_qualitySel: "Water tessellation (settings.ini water_tessellation_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  world_height_shadow_qualitySel: "Height-map shadow quality (settings.ini world_height_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  timecycle_qualitySel: "Time-of-day quality (settings.ini timecycle_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  texture_streaming_qualitySel: "Texture streaming quality (settings.ini texture_streaming_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
+  water_reflection_res_xSel: "Water reflection render width (settings.ini water_reflection_res_x): resolution of traced water reflections. Higher = sharper water mirrors, more GPU cost in wet scenes.",
+  water_reflection_res_ySel: "Water reflection render height (settings.ini water_reflection_res_y). Pair with the width; 1024x1024 is a good 1080p balance.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -470,6 +572,57 @@ function collect() {
     keep_drawn_pipelines: els.keepDrawnToggle.checked,
     keep_world_load: els.keepWorldToggle.checked,
     quad_prewarm: els.quadPrewarmToggle.checked,
+    ini_upscaler_mode: els.iniUpscalerModeSel.value,
+    ini_taa: els.iniTaaSel.value,
+    ini_motion_blur: els.iniMotionBlurSel.value,
+    ini_motion_blur_limit: els.iniMotionBlurLimitSel.value,
+    ini_motion_blur_scale: els.iniMotionBlurScaleSel.value,
+    ini_gamma: els.iniGammaSel.value,
+    ini_menu_key: els.iniMenuKeySel.value,
+    ini_first_person_fov: els.iniFpFovSel.value,
+    ini_frame_warp: els.iniFrameWarpSel.value,
+    ini_perf_alerts: els.iniPerfAlertsSel.value,
+    ini_hdr_peak_brightness: els.iniHdrPeakSel.value,
+    ini_hdr_brightness: els.iniHdrBrightSel.value,
+    ini_hdr_black_level: els.iniHdrBlackSel.value,
+    directional_shadow_quality: els.directional_shadow_qualitySel.value,
+    global_illumination_quality: els.global_illumination_qualitySel.value,
+    lighting_quality: els.lighting_qualitySel.value,
+    local_shadow_quality: els.local_shadow_qualitySel.value,
+    mirror_quality: els.mirror_qualitySel.value,
+    particle_quality: els.particle_qualitySel.value,
+    reflection_quality: els.reflection_qualitySel.value,
+    subsurface_scatter_quality: els.subsurface_scatter_qualitySel.value,
+    tessellation: els.tessellationSel.value,
+    volumetrics_quality: els.volumetrics_qualitySel.value,
+    water_quality: els.water_qualitySel.value,
+    alpha_transmission: els.alpha_transmissionSel.value,
+    bvh_quality: els.bvh_qualitySel.value,
+    decal_quality: els.decal_qualitySel.value,
+    deepsurface_quality: els.deepsurface_qualitySel.value,
+    directional_screen_space_shadow_quality: els.directional_screen_space_shadow_qualitySel.value,
+    fur_display_quality: els.fur_display_qualitySel.value,
+    hair_simulation_quality: els.hair_simulation_qualitySel.value,
+    pom_quality: els.pom_qualitySel.value,
+    shadow_alpha_shadow_quality: els.shadow_alpha_shadow_qualitySel.value,
+    shadow_alpha_tinted_shadows: els.shadow_alpha_tinted_shadowsSel.value,
+    shadow_grass_shadows: els.shadow_grass_shadowsSel.value,
+    shadow_long_shadows: els.shadow_long_shadowsSel.value,
+    shadow_particle_shadows: els.shadow_particle_shadowsSel.value,
+    shadow_soft_shadows: els.shadow_soft_shadowsSel.value,
+    tree_quality: els.tree_qualitySel.value,
+    imposter_quality: els.imposter_qualitySel.value,
+    volumetrics_lighting_quality: els.volumetrics_lighting_qualitySel.value,
+    water_lighting_quality: els.water_lighting_qualitySel.value,
+    water_simulation_quality: els.water_simulation_qualitySel.value,
+    water_surface_wave_sim_quality: els.water_surface_wave_sim_qualitySel.value,
+    water_tessellation_quality: els.water_tessellation_qualitySel.value,
+    world_height_shadow_quality: els.world_height_shadow_qualitySel.value,
+    timecycle_quality: els.timecycle_qualitySel.value,
+    texture_streaming_quality: els.texture_streaming_qualitySel.value,
+    water_reflection_res_x: els.water_reflection_res_xSel.value,
+    water_reflection_res_y: els.water_reflection_res_ySel.value,
+    matrix_rain: els.rainToggle.checked,
   };
 }
 
@@ -566,6 +719,57 @@ function apply(settings) {
   els.keepDrawnToggle.checked = settings.keep_drawn_pipelines === true;
   els.keepWorldToggle.checked = settings.keep_world_load === true;
   els.quadPrewarmToggle.checked = settings.quad_prewarm === true;
+  els.iniUpscalerModeSel.value = settings.ini_upscaler_mode || "";
+  els.iniTaaSel.value = settings.ini_taa || "";
+  els.iniMotionBlurSel.value = settings.ini_motion_blur || "";
+  els.iniMotionBlurLimitSel.value = settings.ini_motion_blur_limit || "";
+  els.iniMotionBlurScaleSel.value = settings.ini_motion_blur_scale || "";
+  els.iniGammaSel.value = settings.ini_gamma || "";
+  els.iniMenuKeySel.value = settings.ini_menu_key || "";
+  els.iniFpFovSel.value = settings.ini_first_person_fov || "";
+  els.iniFrameWarpSel.value = settings.ini_frame_warp || "";
+  els.iniPerfAlertsSel.value = settings.ini_perf_alerts || "";
+  els.iniHdrPeakSel.value = settings.ini_hdr_peak_brightness || "";
+  els.iniHdrBrightSel.value = settings.ini_hdr_brightness || "";
+  els.iniHdrBlackSel.value = settings.ini_hdr_black_level || "";
+  els.directional_shadow_qualitySel.value = settings.directional_shadow_quality || "";
+  els.global_illumination_qualitySel.value = settings.global_illumination_quality || "";
+  els.lighting_qualitySel.value = settings.lighting_quality || "";
+  els.local_shadow_qualitySel.value = settings.local_shadow_quality || "";
+  els.mirror_qualitySel.value = settings.mirror_quality || "";
+  els.particle_qualitySel.value = settings.particle_quality || "";
+  els.reflection_qualitySel.value = settings.reflection_quality || "";
+  els.subsurface_scatter_qualitySel.value = settings.subsurface_scatter_quality || "";
+  els.tessellationSel.value = settings.tessellation || "";
+  els.volumetrics_qualitySel.value = settings.volumetrics_quality || "";
+  els.water_qualitySel.value = settings.water_quality || "";
+  els.alpha_transmissionSel.value = settings.alpha_transmission || "";
+  els.bvh_qualitySel.value = settings.bvh_quality || "";
+  els.decal_qualitySel.value = settings.decal_quality || "";
+  els.deepsurface_qualitySel.value = settings.deepsurface_quality || "";
+  els.directional_screen_space_shadow_qualitySel.value = settings.directional_screen_space_shadow_quality || "";
+  els.fur_display_qualitySel.value = settings.fur_display_quality || "";
+  els.hair_simulation_qualitySel.value = settings.hair_simulation_quality || "";
+  els.pom_qualitySel.value = settings.pom_quality || "";
+  els.shadow_alpha_shadow_qualitySel.value = settings.shadow_alpha_shadow_quality || "";
+  els.shadow_alpha_tinted_shadowsSel.value = settings.shadow_alpha_tinted_shadows || "";
+  els.shadow_grass_shadowsSel.value = settings.shadow_grass_shadows || "";
+  els.shadow_long_shadowsSel.value = settings.shadow_long_shadows || "";
+  els.shadow_particle_shadowsSel.value = settings.shadow_particle_shadows || "";
+  els.shadow_soft_shadowsSel.value = settings.shadow_soft_shadows || "";
+  els.tree_qualitySel.value = settings.tree_quality || "";
+  els.imposter_qualitySel.value = settings.imposter_quality || "";
+  els.volumetrics_lighting_qualitySel.value = settings.volumetrics_lighting_quality || "";
+  els.water_lighting_qualitySel.value = settings.water_lighting_quality || "";
+  els.water_simulation_qualitySel.value = settings.water_simulation_quality || "";
+  els.water_surface_wave_sim_qualitySel.value = settings.water_surface_wave_sim_quality || "";
+  els.water_tessellation_qualitySel.value = settings.water_tessellation_quality || "";
+  els.world_height_shadow_qualitySel.value = settings.world_height_shadow_quality || "";
+  els.timecycle_qualitySel.value = settings.timecycle_quality || "";
+  els.texture_streaming_qualitySel.value = settings.texture_streaming_quality || "";
+  els.water_reflection_res_xSel.value = settings.water_reflection_res_x || "";
+  els.water_reflection_res_ySel.value = settings.water_reflection_res_y || "";
+  els.rainToggle.checked = settings.matrix_rain !== false;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -696,7 +900,69 @@ async function save() {
 }
 
 async function init() {
+
+// ---- Matrix rain background (transparent window, lightweight) ----
+// Canvas trails fade via destination-out so the window stays truly
+// transparent. Throttled to ~30fps, pauses while hidden (tray) or
+// when the Matrix rain toggle is off. Off by default under
+// prefers-reduced-motion.
+const rainState = { raf: 0, last: 0, cols: 0, drops: [], on: false };
+function rainResize() {
+  const c = $("rain");
+  if (!c) return;
+  c.width = window.innerWidth;
+  c.height = window.innerHeight;
+  rainState.cols = Math.floor(c.width / 18);
+  rainState.drops = Array.from({ length: rainState.cols }, () => ({
+    y: Math.random() * (c.height / 16),
+    s: 0.4 + Math.random() * 0.9,
+  }));
+}
+function rainStep(t) {
+  if (!rainState.on) return;
+  rainState.raf = requestAnimationFrame(rainStep);
+  if (t - rainState.last < 33) return;
+  rainState.last = t;
+  const c = $("rain");
+  const ctx = c.getContext("2d");
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "rgba(0,0,0,0.11)";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.font = "15px ui-monospace, Consolas, monospace";
+  const glyphs = "アイウエオカキクケコサシスセソタチツテトナニヌネノ01<Crown>#$*+=-";
+  for (let i = 0; i < rainState.cols; i++) {
+    const d = rainState.drops[i];
+    const ch = glyphs[(Math.random() * glyphs.length) | 0];
+    ctx.fillStyle = Math.random() < 0.06 ? "rgba(190,255,215,0.85)" : "rgba(0,255,140,0.5)";
+    ctx.fillText(ch, i * 18, d.y * 16);
+    if (d.y * 16 > c.height && Math.random() > 0.976) d.y = 0;
+    d.y += d.s;
+  }
+}
+function setRain(on) {
+  const c = $("rain");
+  if (!c) return;
+  rainState.on = on;
+  cancelAnimationFrame(rainState.raf);
+  if (on) {
+    rainResize();
+    rainState.last = 0;
+    rainState.raf = requestAnimationFrame(rainStep);
+  } else {
+    c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  }
+}
+window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
+
   try { apply(await invoke("load_settings")); } catch (e) { setStatus("settings: " + e); }
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) els.rainToggle.checked = false;
+  setRain(els.rainToggle.checked);
+  els.rainToggle.addEventListener("change", () => setRain(els.rainToggle.checked));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(rainState.raf); }
+    else if (rainState.on) { rainState.last = 0; rainState.raf = requestAnimationFrame(rainStep); }
+  });
   await refreshCore();
   await refreshLog();
 
@@ -807,7 +1073,7 @@ async function init() {
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

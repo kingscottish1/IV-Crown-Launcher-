@@ -127,6 +127,59 @@ struct Settings {
     keep_drawn_pipelines: bool,
     keep_world_load: bool,
     quad_prewarm: bool,
+    // settings.ini dials: written at launch (non-empty only), section in comment.
+    ini_upscaler_mode: String,
+    ini_taa: String,
+    ini_motion_blur: String,
+    ini_motion_blur_limit: String,
+    ini_motion_blur_scale: String,
+    ini_gamma: String,
+    ini_menu_key: String,
+    ini_first_person_fov: String,
+    ini_frame_warp: String,
+    ini_perf_alerts: String,
+    ini_hdr_peak_brightness: String,
+    ini_hdr_brightness: String,
+    ini_hdr_black_level: String,
+    directional_shadow_quality: String,
+    global_illumination_quality: String,
+    lighting_quality: String,
+    local_shadow_quality: String,
+    mirror_quality: String,
+    particle_quality: String,
+    reflection_quality: String,
+    subsurface_scatter_quality: String,
+    tessellation: String,
+    volumetrics_quality: String,
+    water_quality: String,
+    alpha_transmission: String,
+    bvh_quality: String,
+    decal_quality: String,
+    deepsurface_quality: String,
+    directional_screen_space_shadow_quality: String,
+    fur_display_quality: String,
+    hair_simulation_quality: String,
+    pom_quality: String,
+    shadow_alpha_shadow_quality: String,
+    shadow_alpha_tinted_shadows: String,
+    shadow_grass_shadows: String,
+    shadow_long_shadows: String,
+    shadow_particle_shadows: String,
+    shadow_soft_shadows: String,
+    tree_quality: String,
+    imposter_quality: String,
+    volumetrics_lighting_quality: String,
+    water_lighting_quality: String,
+    water_simulation_quality: String,
+    water_surface_wave_sim_quality: String,
+    water_tessellation_quality: String,
+    world_height_shadow_quality: String,
+    timecycle_quality: String,
+    texture_streaming_quality: String,
+    water_reflection_res_x: String,
+    water_reflection_res_y: String,
+    /// UI-only: Matrix rain background on/off.
+    matrix_rain: bool,
 }
 
 impl Default for Settings {
@@ -224,6 +277,57 @@ impl Default for Settings {
             keep_drawn_pipelines: false,
             keep_world_load: false,
             quad_prewarm: false,
+            ini_upscaler_mode: String::new(),
+            ini_taa: String::new(),
+            ini_motion_blur: String::new(),
+            ini_motion_blur_limit: String::new(),
+            ini_motion_blur_scale: String::new(),
+            ini_gamma: String::new(),
+            ini_menu_key: String::new(),
+            ini_first_person_fov: String::new(),
+            ini_frame_warp: String::new(),
+            ini_perf_alerts: String::new(),
+            ini_hdr_peak_brightness: String::new(),
+            ini_hdr_brightness: String::new(),
+            ini_hdr_black_level: String::new(),
+            directional_shadow_quality: String::new(),
+            global_illumination_quality: String::new(),
+            lighting_quality: String::new(),
+            local_shadow_quality: String::new(),
+            mirror_quality: String::new(),
+            particle_quality: String::new(),
+            reflection_quality: String::new(),
+            subsurface_scatter_quality: String::new(),
+            tessellation: String::new(),
+            volumetrics_quality: String::new(),
+            water_quality: String::new(),
+            alpha_transmission: String::new(),
+            bvh_quality: String::new(),
+            decal_quality: String::new(),
+            deepsurface_quality: String::new(),
+            directional_screen_space_shadow_quality: String::new(),
+            fur_display_quality: String::new(),
+            hair_simulation_quality: String::new(),
+            pom_quality: String::new(),
+            shadow_alpha_shadow_quality: String::new(),
+            shadow_alpha_tinted_shadows: String::new(),
+            shadow_grass_shadows: String::new(),
+            shadow_long_shadows: String::new(),
+            shadow_particle_shadows: String::new(),
+            shadow_soft_shadows: String::new(),
+            tree_quality: String::new(),
+            imposter_quality: String::new(),
+            volumetrics_lighting_quality: String::new(),
+            water_lighting_quality: String::new(),
+            water_simulation_quality: String::new(),
+            water_surface_wave_sim_quality: String::new(),
+            water_tessellation_quality: String::new(),
+            world_height_shadow_quality: String::new(),
+            timecycle_quality: String::new(),
+            texture_streaming_quality: String::new(),
+            water_reflection_res_x: String::new(),
+            water_reflection_res_y: String::new(),
+            matrix_rain: true,
         }
     }
 }
@@ -388,6 +492,153 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
     let pid = child.id();
     *state.child_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
     Ok(pid)
+}
+
+/// Core data dir (mirrors the documented locations: LARP_DATA_DIR
+/// override, else beside-core `data/` in portable installs, else
+/// %LOCALAPPDATA%\larp\data).
+fn core_data_dir() -> PathBuf {
+    if let Ok(v) = std::env::var("LARP_DATA_DIR") {
+        if !v.trim().is_empty() {
+            return PathBuf::from(v.trim());
+        }
+    }
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let beside = core_dir.join("data");
+    if beside.is_dir() {
+        return beside;
+    }
+    match std::env::var("LOCALAPPDATA") {
+        Ok(local) if !local.trim().is_empty() => {
+            Path::new(local.trim()).join("larp").join("data")
+        }
+        _ => beside,
+    }
+}
+
+/// settings.ini upsert: set `key = value` inside `[section]`,
+/// preserving every other line. Creates body/section/key as needed.
+fn ini_upsert(lines: &mut Vec<String>, section: &str, key: &str, value: &str) {
+    let header = format!("[{section}]");
+    let mut section_at: Option<usize> = None;
+    for (i, line) in lines.iter().enumerate() {
+        if line.trim().eq_ignore_ascii_case(&header) {
+            section_at = Some(i);
+            break;
+        }
+    }
+    let Some(start) = section_at else {
+        lines.push(header);
+        lines.push(format!("{key} = {value}"));
+        return;
+    };
+    let mut end = lines.len();
+    for i in (start + 1)..lines.len() {
+        let trimmed = lines[i].trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            end = i;
+            break;
+        }
+    }
+    for i in (start + 1)..end {
+        let trimmed = lines[i].trim();
+        if let Some(eq) = trimmed.find('=') {
+            if trimmed[..eq].trim().eq_ignore_ascii_case(key) {
+                lines[i] = format!("{key} = {value}");
+                return;
+            }
+        }
+    }
+    lines.insert(start + 1, format!("{key} = {value}"));
+}
+
+/// Write the settings.ini dials at launch. Only non-empty fields are
+/// touched; everything else in the file is preserved, and a one-time
+/// backup (settings.ini.crown-backup) is kept before the first write.
+/// Best-effort: failures never block a launch.
+fn apply_ini_settings(settings: &Settings) {
+    let mut writes: Vec<(&str, &str, &str)> = Vec::new();
+    let mut put = |section: &'static str, key: &'static str, value: &String| {
+        if !value.trim().is_empty() {
+            writes.push((section, key, value.trim()));
+        }
+    };
+    put("picture", "upscaler_mode", &settings.ini_upscaler_mode);
+    put("picture", "taa", &settings.ini_taa);
+    put("picture", "motion_blur", &settings.ini_motion_blur);
+    put("picture", "motion_blur_limit", &settings.ini_motion_blur_limit);
+    put("picture", "motion_blur_scale", &settings.ini_motion_blur_scale);
+    put("picture", "gamma", &settings.ini_gamma);
+    put("picture", "menu_key", &settings.ini_menu_key);
+    put("picture", "first_person_fov", &settings.ini_first_person_fov);
+    put("picture", "frame_warp", &settings.ini_frame_warp);
+    put("picture", "perf_alerts", &settings.ini_perf_alerts);
+    put("picture", "hdr_peak_brightness", &settings.ini_hdr_peak_brightness);
+    put("picture", "hdr_brightness", &settings.ini_hdr_brightness);
+    put("picture", "hdr_black_level", &settings.ini_hdr_black_level);
+        put("graphics", "directional_shadow_quality", &settings.directional_shadow_quality);
+    put("graphics", "global_illumination_quality", &settings.global_illumination_quality);
+    put("graphics", "lighting_quality", &settings.lighting_quality);
+    put("graphics", "local_shadow_quality", &settings.local_shadow_quality);
+    put("graphics", "mirror_quality", &settings.mirror_quality);
+    put("graphics", "particle_quality", &settings.particle_quality);
+    put("graphics", "reflection_quality", &settings.reflection_quality);
+    put("graphics", "subsurface_scatter_quality", &settings.subsurface_scatter_quality);
+    put("graphics", "tessellation", &settings.tessellation);
+    put("graphics", "volumetrics_quality", &settings.volumetrics_quality);
+    put("graphics", "water_quality", &settings.water_quality);
+    put("graphics", "alpha_transmission", &settings.alpha_transmission);
+    put("graphics", "bvh_quality", &settings.bvh_quality);
+    put("graphics", "decal_quality", &settings.decal_quality);
+    put("graphics", "deepsurface_quality", &settings.deepsurface_quality);
+    put("graphics", "directional_screen_space_shadow_quality", &settings.directional_screen_space_shadow_quality);
+    put("graphics", "fur_display_quality", &settings.fur_display_quality);
+    put("graphics", "hair_simulation_quality", &settings.hair_simulation_quality);
+    put("graphics", "pom_quality", &settings.pom_quality);
+    put("graphics", "shadow_alpha_shadow_quality", &settings.shadow_alpha_shadow_quality);
+    put("graphics", "shadow_alpha_tinted_shadows", &settings.shadow_alpha_tinted_shadows);
+    put("graphics", "shadow_grass_shadows", &settings.shadow_grass_shadows);
+    put("graphics", "shadow_long_shadows", &settings.shadow_long_shadows);
+    put("graphics", "shadow_particle_shadows", &settings.shadow_particle_shadows);
+    put("graphics", "shadow_soft_shadows", &settings.shadow_soft_shadows);
+    put("graphics", "tree_quality", &settings.tree_quality);
+    put("graphics", "imposter_quality", &settings.imposter_quality);
+    put("graphics", "volumetrics_lighting_quality", &settings.volumetrics_lighting_quality);
+    put("graphics", "water_lighting_quality", &settings.water_lighting_quality);
+    put("graphics", "water_simulation_quality", &settings.water_simulation_quality);
+    put("graphics", "water_surface_wave_sim_quality", &settings.water_surface_wave_sim_quality);
+    put("graphics", "water_tessellation_quality", &settings.water_tessellation_quality);
+    put("graphics", "world_height_shadow_quality", &settings.world_height_shadow_quality);
+    put("graphics", "timecycle_quality", &settings.timecycle_quality);
+    put("graphics", "texture_streaming_quality", &settings.texture_streaming_quality);
+    put("graphics", "water_reflection_res_x", &settings.water_reflection_res_x);
+    put("graphics", "water_reflection_res_y", &settings.water_reflection_res_y);
+    if writes.is_empty() {
+        return;
+    }
+    let dir = core_data_dir();
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("settings.ini");
+    if path.exists() {
+        let backup = dir.join("settings.ini.crown-backup");
+        if !backup.exists() {
+            let _ = fs::copy(&path, &backup);
+        }
+    }
+    let content = fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    for (section, key, value) in writes {
+        ini_upsert(&mut lines, section, key, value);
+    }
+    let mut out = lines.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    let _ = fs::write(&path, out);
 }
 
 /// Documented core env vars for the graphics dials (README env table /
@@ -614,6 +865,7 @@ fn launch(
         cmd.env("LARP_NO_MODS", "1");
     }
     apply_graphics_env(&mut cmd, &settings);
+    apply_ini_settings(&settings);
 
     let pid = spawn_to_log(&mut cmd, &state)?;
     if settings.high_priority {

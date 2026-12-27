@@ -177,6 +177,21 @@ travel — but shader-compile hitches (the main stutter source)
 are finished before you play. First start is slower; that is
 the trade.
 
+**Matrix UI + everything in menus:** the window is now truly
+transparent with a falling Matrix-rain canvas behind translucent
+green-glass cards (toggle in the header; throttled, pauses in the
+tray, off under reduced-motion). Two settings.ini cards finish
+the no-code tour: Picture & F10 (upscaler mode, TAA, motion blur
++ limit/scale, gamma, menu key, first-person FOV, frame warp,
+perf alerts, HDR peak/brightness/black level) and Graphics
+quality (35 game quality levels + water reflection resolution,
+mined from the old launcher's table). Ini dials are written at
+launch — only keys you touched, everything else in the file
+preserved, one-time settings.ini.crown-backup kept. Still
+in-F10-only by design: numeric LOD scales and *_enabled booleans
+(landing next pack), HDR fine sliders, key bindings, and dead
+keys with no reader in the core.
+
 **Logo:** one mark everywhere — a glowing neon-red crown
 over huge bold neon-blue VI letters on a pure black tile
 (`launcher/assets/crown-logo.png`).
