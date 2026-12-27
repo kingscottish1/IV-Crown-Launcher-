@@ -115,7 +115,10 @@ HDR, async compute. PS5 Pro is offered as a look, not a console token: only
 series-s/series-x exist in the core binary, so the PS5 Pro preset
 rides Series X with every dial maxed (full textures, 150%
 draw/densities, ray reflections) — the stuttery max-quality
-picture, honestly labelled as expect-stutter.
+picture, honestly labelled as expect-stutter. The Console
+quality row mirrors the old launcher layout: the three named
+presets (Series S / Series X / PS5 Pro) plus Custom, which keeps
+your current field mix untouched.
 
 ## Status
 

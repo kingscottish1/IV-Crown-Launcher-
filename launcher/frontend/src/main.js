@@ -116,6 +116,10 @@ const HELP_TEXT = {
   letterboxToggle: "Remove letterboxing bars.",
   hdrToggle: "HDR output where your display supports it.",
   asyncToggle: "Async compute: overlaps compute work with graphics on the GPU. Usually a small FPS win on modern drivers.",
+  "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
+  "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
+  "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
+  "console-custom": "Custom: no console profile passed to the core, and your current resolution/FPS/graphics mix stays exactly as set.",
   "profile-maxfps": "Max FPS: Potato preset + FSR + textures down 2 + mods off. Highest FPS, softest picture.",
   "profile-performance": "Performance: Low RAM preset + DLSS + textures down 1. Smooth on modest PCs.",
   "profile-balanced": "Balanced: 3060 Low-VRAM preset + DLSS Quality textures. The sweet spot for a 12 GB 3060.",
@@ -137,6 +141,28 @@ function wireHelp() {
     const text = HELP_TEXT["profile-" + btn.getAttribute("data-profile")];
     if (text) attach(btn, text);
   });
+  document.querySelectorAll(".console-btn").forEach((btn) => {
+    const text = HELP_TEXT["console-" + btn.getAttribute("data-console")];
+    if (text) attach(btn, text);
+  });
+}
+
+function refreshConsoleButtons() {
+  document.querySelectorAll(".console-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-console") === els.preset.value);
+  });
+}
+
+function applyPresetSelection(keepFields) {
+  const hint = PRESET_HINTS[els.preset.value];
+  if (hint && !keepFields) {
+    els.resolution.value = hint.resolution;
+    els.frameRate.value = hint.frameRate;
+    applyHintExtras(hint);
+  }
+  applyPresetHint();
+  updateProfileSummary();
+  refreshConsoleButtons();
 }
 
 const QUICK_PROFILES = {
@@ -388,14 +414,10 @@ async function init() {
   await refreshCore();
   await refreshLog();
 
-  els.preset.addEventListener("change", () => {
-    const hint = PRESET_HINTS[els.preset.value];
-    if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; applyHintExtras(hint); }
-    applyPresetHint();
-    updateProfileSummary();
-  });
+  els.preset.addEventListener("change", () => applyPresetSelection(false));
   applyPresetHint();
   updateProfileSummary();
+  refreshConsoleButtons();
   els.coreOverride.addEventListener("change", refreshCore);
   els.gamePath.addEventListener("change", save);
   els.coreOverride.addEventListener("change", save);
@@ -576,6 +598,16 @@ async function init() {
 
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));
+  });
+
+  document.querySelectorAll(".console-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const value = btn.getAttribute("data-console");
+      els.preset.value = value;
+      // Custom keeps the current field mix; the named presets reset to theirs.
+      applyPresetSelection(value === "custom");
+      save();
+    });
   });
 
   $("saveProfileBtn").addEventListener("click", async () => {
