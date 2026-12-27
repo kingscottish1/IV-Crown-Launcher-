@@ -106,8 +106,11 @@ async function refreshCore() {
   try {
     const info = await invoke("get_core_info", { coreOverride: els.coreOverride.value.trim() });
     if (info.found) {
-      els.launchBtn.disabled = false;
-      els.coreStatus.textContent = info.legacy ? "legacy vodka.exe found" : "crown.exe found";
+      let running = false;
+      try { running = await invoke("is_running"); } catch (e) { /* advisory */ }
+      els.launchBtn.disabled = running;
+      els.coreStatus.textContent =
+        (info.legacy ? "legacy vodka.exe found" : "crown.exe found") + (running ? " · running" : "");
       els.coreStatus.className = "status ok";
       els.corePath.textContent = info.path;
     } else {
@@ -118,7 +121,7 @@ async function refreshCore() {
         "Place crown.exe (or the current build, vodka.exe) beside this launcher, or set a core override.";
     }
   } catch (e) {
-      els.launchBtn.disabled = true;
+    els.launchBtn.disabled = true;
     els.coreStatus.textContent = "check failed";
     els.coreStatus.className = "status warn";
     els.corePath.textContent = String(e);
@@ -189,6 +192,7 @@ async function init() {
     stopLogTimer();
     try { setStatus(await invoke("stop_app")); }
     catch (e) { setStatus("Stop failed: " + e); }
+    refreshCore();
   });
 
   $("repairBtn").addEventListener("click", async () => {

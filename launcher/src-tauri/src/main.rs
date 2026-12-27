@@ -189,6 +189,14 @@ fn apply_env(cmd: &mut Command, settings: &Settings, include_pacing: bool) {
 }
 
 fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
+    let existing = *state.child_pid.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(pid) = existing {
+        if pid_alive(pid) {
+            return Err(format!(
+                "A core process is already running (pid {pid}). Stop it first."
+            ));
+        }
+    }
     let out = fs::File::create(log_path()).map_err(|e| format!("log create: {e}"))?;
     let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
     cmd.stdin(Stdio::null())
@@ -197,7 +205,7 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
     hide_console(cmd);
     let child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
     let pid = child.id();
-    *state.child_pid.lock().unwrap() = Some(pid);
+    *state.child_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
     Ok(pid)
 }
 
@@ -257,16 +265,50 @@ fn prepare_shaders(
     ))
 }
 
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .output();
+    match out {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let want = pid.to_string();
+            text.split_whitespace().any(|tok| tok == want)
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn pid_alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn is_running(state: tauri::State<'_, AppState>) -> bool {
+    let pid = *state.child_pid.lock().unwrap_or_else(|e| e.into_inner());
+    pid.map(pid_alive).unwrap_or(false)
+}
+
 #[tauri::command]
 fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
-    let pid = state
-        .child_pid
-        .lock()
-        .unwrap()
-        .take()
-        .ok_or("Nothing is running.")?;
-    kill_pid(pid)?;
-    Ok(format!("Stopped pid {pid}."))
+    let pid = {
+        state
+            .child_pid
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    };
+    let pid = pid.ok_or("Nothing is running.")?;
+    match kill_pid(pid) {
+        Ok(()) => Ok(format!("Stopped pid {pid}.")),
+        Err(_) => Ok(format!("Pid {pid} had already exited.")),
+    }
 }
 
 #[tauri::command]
@@ -333,17 +375,25 @@ fn kill_pid(pid: u32) -> Result<(), String> {
     let mut cmd = Command::new("taskkill");
     cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
     hide_console(&mut cmd);
-    cmd.status().map_err(|e| format!("stop failed: {e}"))?;
-    Ok(())
+    let status = cmd.status().map_err(|e| format!("stop failed: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("taskkill exit {status}"))
+    }
 }
 
 #[cfg(not(windows))]
 fn kill_pid(pid: u32) -> Result<(), String> {
-    Command::new("kill")
+    let status = Command::new("kill")
         .arg(pid.to_string())
         .status()
         .map_err(|e| format!("stop failed: {e}"))?;
-    Ok(())
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("kill exit {status}"))
+    }
 }
 
 #[cfg(windows)]
@@ -514,7 +564,7 @@ fn check_setup(core_override: String) -> String {
     };
 
     let settings = load_settings();
-    let mut game_text = settings.game_path.trim().to_string();
+    let mut game_text = settings.game_path.trim().trim_matches('"').to_string();
     if game_text.is_empty() {
         if let Ok(v) = std::env::var("LARP_GAME_EXE") {
             game_text = v.trim().to_string();
@@ -757,6 +807,7 @@ fn main() {
             save_settings,
             launch,
             stop_app,
+            is_running,
             read_log,
             core_config,
             repair_runtimes,

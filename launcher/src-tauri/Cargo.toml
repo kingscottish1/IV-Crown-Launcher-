@@ -1,6 +1,6 @@
 [package]
 name = "crown-launcher"
-version = "0.1.0"
+version = "1.0.0"
 description = "Crown launcher — lightweight Tauri shell for the Crown core"
 edition = "2021"
 

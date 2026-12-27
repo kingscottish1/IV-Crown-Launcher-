@@ -23,11 +23,14 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     throw 'Node.js not found. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.'
 }
 
-if (-not (Test-Path -LiteralPath 'node_modules')) {
+if (Test-Path -LiteralPath 'package-lock.json') {
+    Write-Host 'Installing npm dependencies (npm ci)...'
+    npm ci
+} else {
     Write-Host 'Installing npm dependencies...'
     npm install
-    if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
 }
+if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
 
 Write-Host 'Building Crown launcher (release)...'
 npm run tauri build

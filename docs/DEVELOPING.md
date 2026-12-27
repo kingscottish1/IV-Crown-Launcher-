@@ -187,7 +187,12 @@ Two ways there, in order of fidelity:
    the essentials first: find/select the core (`crown.exe`, fallback
    `vodka.exe`), pass `LARP_*` settings through, launch `run`, show
    log output, link to the docs. Match the current launcher's
-   behaviour as described in the README; grow from there.
+   behaviour as described in the README; grow from there. Follow-up
+   production hardening (launcher 1.0.0): running-state guards, CSP +
+   capability fixes, dev server, full icons, lockfile, static contract
+   tests, and a Windows CI build job in `.github/workflows/ci.yml`
+   (maintainer push still pending). First compile gate: Windows
+   `launcher/build.ps1` or that CI job.
 
 Either way: keep shipping and testing the current binaries as-is
 until a Crown launcher exists. Do not rename the `.exe` files.

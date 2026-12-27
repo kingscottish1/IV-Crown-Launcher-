@@ -36,10 +36,16 @@ older systems).
 
 ```powershell
 cd launcher
-npm install
-npm run tauri dev      # quick dev run
+npm ci                 # reproducible install from package-lock.json
+npm run tauri dev      # quick dev run (serves frontend/ via frontend/serve.mjs)
 npm run tauri build    # release build + NSIS installer under src-tauri\target\release\bundle\
+npm run check          # static JS/Rust contract checks (launcher/tests/check-frontend.sh)
 ```
+
+CI builds the same release on a Windows runner (`.github/workflows/ci.yml`,
+`launcher-windows` job) and uploads `crown-launcher.exe` plus the NSIS
+installer as workflow artifacts — no local Rust needed once that workflow
+is pushed.
 
 The release binary is `crown-launcher.exe`. Copy it beside the core
 (`crown.exe` or `vodka.exe`) plus the runtime folders (`dlss/`,
@@ -70,7 +76,16 @@ Authenticode verified) when found next to the launcher.
 
 ## Status
 
-v1 scaffold. It has not been compiled yet — the agent sandbox has no
-Rust toolchain, so the first `tauri build` on a Windows machine is
-the real compile test. Expect small fix-ups on first build; please
-report what the compiler says.
+**1.0.0 production hardening.** Hardened for release: tightened CSP,
+drag-&-drop event permission, running-state guards (Launch disables
+while the core runs; double-start is refused in Rust too), a
+dependency-free dev server so `tauri dev` works, a full icon set,
+`package-lock.json`/`npm ci` reproducibility, and a static contract
+test suite (`launcher/tests/check-frontend.sh`, also in CI).
+
+Still honestly pending: the first actual compile. The agent sandbox
+has no Rust toolchain, so the compile gate is either your Windows
+machine (`build.ps1`) or the CI `launcher-windows` job. Report any
+compiler errors and they get fixed immediately — everything else
+(JS syntax, frontend/Rust command contract, configs, dev server,
+existing test suites) is verified passing.
