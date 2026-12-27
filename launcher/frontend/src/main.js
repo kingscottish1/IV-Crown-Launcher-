@@ -57,6 +57,21 @@ const els = {
   noTearingToggle: $("noTearingToggle"),
   lazyToggle: $("lazyToggle"),
   hideBannerToggle: $("hideBannerToggle"),
+  thinPrioritySel: $("thinPrioritySel"),
+  pipelineBannerSel: $("pipelineBannerSel"),
+  dlssKeepSrSel: $("dlssKeepSrSel"),
+  d3d12BgSel: $("d3d12BgSel"),
+  keepMinFreeSel: $("keepMinFreeSel"),
+  driverCacheWarmToggle: $("driverCacheWarmToggle"),
+  bgEcoresToggle: $("bgEcoresToggle"),
+  scriptGuardToggle: $("scriptGuardToggle"),
+  helperEntryToggle: $("helperEntryToggle"),
+  filledLevelsToggle: $("filledLevelsToggle"),
+  cullFirstToggle: $("cullFirstToggle"),
+  rtFastTraceToggle: $("rtFastTraceToggle"),
+  gpuTimingToggle: $("gpuTimingToggle"),
+  streamScoreToggle: $("streamScoreToggle"),
+  rrCheckToggle: $("rrCheckToggle"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
@@ -203,6 +218,21 @@ const HELP_TEXT = {
   rainFixToggle: "Rain fix (off sends LARP_RAIN_FIX=0): restores missing free-roam rain on game 1.0.2.1 while leaving mission/cutscene weather alone. On by default in the core; turn off only if rain looks wrong.",
   weatherFixToggle: "Weather fix hooks (LARP_WEATHER_FIX=1 installs them; off by default in the core): experimental weather-system fixes for build 1.0.2.1. Opt-in.",
   firstPersonToggle: "First-person view at launch (LARP_FIRST_PERSON=1, game 1.0.2.1): starts in the character view on foot and while driving. F7 switches views in game; FOV itself is an F10/settings.ini dial.",
+  thinPrioritySel: "Translator thread priority (LARP_THIN_PRIORITY): Normal restores the previous translator thread priority and Windows power policy; Normal + no power throttle keeps normal priority while requesting the unthrottled policy. Test target for background-thread stealing frames on hybrid CPUs.",
+  pipelineBannerSel: "Pipeline compilation banner timing (LARP_PIPELINE_BANNER=startup): show the progress banner only during startup. The Hide banner toggle in the extras card takes precedence when both are set.",
+  dlssKeepSrSel: "Keep Super Resolution resident alongside Ray Reconstruction (LARP_DLSS_KEEP_SR): core default releases idle SR after about 3 s of clean RR to save VRAM (with a bounded hold-back). Keep =1 holds SR in memory on all GPUs (smoother RR toggling, more VRAM); Always release =0 frees it immediately.",
+  d3d12BgSel: "D3D12 background processing mode (LARP_D3D12_BG_MODE=no-work): stops new D3D12 background shader recompiles after startup pipelines drain. Documented workaround for an NVIDIA crash on Windows with Developer Mode enabled; may reduce performance. Leave on Core default unless you hit that crash.",
+  keepMinFreeSel: "Minimum free disk space in MB the DirectStorage texture cache tries to leave (LARP_KEEP_MIN_FREE_MB). Protects a nearly-full SSD/game drive from the cache eating the last space. Blank = core default.",
+  driverCacheWarmToggle: "Warm the NVIDIA driver shader cache at startup (unticked sends LARP_DRIVER_CACHE_WARM=0). A warm cache can reduce first-compile hitches; the probe itself can take time on a cold cache (the core logs a 600 s timeout escape). Off = faster cold start.",
+  bgEcoresToggle: "Background efficiency-core placement (unticked sends LARP_BG_ECORES=0): places background threads on E-cores on hybrid CPUs so they stay off your performance cores. Irrelevant on non-hybrid CPUs; turn off only when troubleshooting thread placement.",
+  scriptGuardToggle: "Script crash recovery guards for game 1.0.2.1 (unticked sends LARP_SCRIPT_GUARD=0 and disables recovery from two known script crashes). Troubleshooting only — leave on.",
+  helperEntryToggle: "Early helper-lane check used by five pixel shaders (unticked sends LARP_HELPER_AT_ENTRY=0). Changing it can make the core prepare shaders/pipelines again. Relevant on native RDNA 3 drivers; harmless elsewhere.",
+  filledLevelsToggle: "Filled levels (LARP_FILLED_LEVELS=1, from DropItLikeItsHot): texture views start at the first mip level whose bytes are actually there, so textures become usable sooner while streaming. Possible brief softer textures right after a big view change.",
+  cullFirstToggle: "Cull-first (LARP_CULL_FIRST=1, from DropItLikeItsHot): the culling chain waits for its depth-pyramid/culling pipelines and is never skipped. Can smooth first-visit stutter in new scenes at the cost of brief stalls while pipelines build.",
+  rtFastTraceToggle: "Fast ray-tracing path (LARP_RT_FAST_TRACE=1, GIMZZY GPU-overlap optimisation for host ray tracing structures). Opt-in experiment alongside hardware RT; watch the log and FPS both ways.",
+  gpuTimingToggle: "GPU timing queries (LARP_GPU_TIMING=1): runs each title list with timing info. Required companion for Submit-ahead above, and adds per-list timings to diagnostics. Tiny overhead; leave off unless using submit-ahead or hunting hitches.",
+  streamScoreToggle: "Stream-score logging (LARP_STREAM_SCORE=1): logs how long texture updates take and how long detail is held back. Diagnostic for pop-in/stutter hunting — search the log for stream score.",
+  rrCheckToggle: "RR check logging (LARP_RR_CHECK=1): logs missing or delayed Ray Reconstruction inputs and whether reflection motion vectors are in use. Diagnostic — search the log for RR check.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -416,6 +446,21 @@ function collect() {
     no_tearing: els.noTearingToggle.checked,
     lazy_pipelines: els.lazyToggle.checked,
     hide_pipeline_banner: els.hideBannerToggle.checked,
+    thin_priority: els.thinPrioritySel.value,
+    pipeline_banner: els.pipelineBannerSel.value,
+    dlss_keep_sr: els.dlssKeepSrSel.value,
+    d3d12_bg_mode: els.d3d12BgSel.value,
+    keep_min_free_mb: els.keepMinFreeSel.value,
+    driver_cache_warm: els.driverCacheWarmToggle.checked,
+    bg_ecores: els.bgEcoresToggle.checked,
+    script_guard: els.scriptGuardToggle.checked,
+    helper_at_entry: els.helperEntryToggle.checked,
+    filled_levels: els.filledLevelsToggle.checked,
+    cull_first: els.cullFirstToggle.checked,
+    rt_fast_trace: els.rtFastTraceToggle.checked,
+    gpu_timing: els.gpuTimingToggle.checked,
+    stream_score: els.streamScoreToggle.checked,
+    rr_check: els.rrCheckToggle.checked,
   };
 }
 
@@ -494,6 +539,21 @@ function apply(settings) {
   els.noTearingToggle.checked = settings.no_tearing === true;
   els.lazyToggle.checked = settings.lazy_pipelines === true;
   els.hideBannerToggle.checked = settings.hide_pipeline_banner === true;
+  els.thinPrioritySel.value = settings.thin_priority || "";
+  els.pipelineBannerSel.value = settings.pipeline_banner || "";
+  els.dlssKeepSrSel.value = settings.dlss_keep_sr || "";
+  els.d3d12BgSel.value = settings.d3d12_bg_mode || "";
+  els.keepMinFreeSel.value = settings.keep_min_free_mb || "";
+  els.driverCacheWarmToggle.checked = settings.driver_cache_warm !== false;
+  els.bgEcoresToggle.checked = settings.bg_ecores !== false;
+  els.scriptGuardToggle.checked = settings.script_guard !== false;
+  els.helperEntryToggle.checked = settings.helper_at_entry !== false;
+  els.filledLevelsToggle.checked = settings.filled_levels === true;
+  els.cullFirstToggle.checked = settings.cull_first === true;
+  els.rtFastTraceToggle.checked = settings.rt_fast_trace === true;
+  els.gpuTimingToggle.checked = settings.gpu_timing === true;
+  els.streamScoreToggle.checked = settings.stream_score === true;
+  els.rrCheckToggle.checked = settings.rr_check === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -715,7 +775,7 @@ async function init() {
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

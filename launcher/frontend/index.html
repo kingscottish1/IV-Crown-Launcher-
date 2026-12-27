@@ -579,6 +579,78 @@
         <div class="hint">Every dial here maps to a real core variable (hover any control for its effect). The frame-warp on/off switch itself, upscaler mode, gamma, TAA and motion-blur amount live in the core settings.ini / F10 menu below — this card sets their launch-time companions.</div>
       </section>
 
+      <section class="card">
+        <span class="label">Contributor fixes & diagnostics — applies at launch</span>
+        <div class="grid">
+          <div><label class="label" for="thinPrioritySel">Translator thread priority</label><select id="thinPrioritySel">
+            <option value="">Core default (demand)</option>
+            <option value="normal">Normal priority restored</option>
+            <option value="normal-unthrottled">Normal + no power throttle</option>
+          </select></div>
+          <div><label class="label" for="pipelineBannerSel">Pipeline banner timing</label><select id="pipelineBannerSel">
+            <option value="">Core default</option>
+            <option value="startup">Only during startup</option>
+          </select></div>
+          <div><label class="label" for="dlssKeepSrSel">Keep DLSS Super Resolution resident (with RR)</label><select id="dlssKeepSrSel">
+            <option value="">Core default (release idle SR)</option>
+            <option value="1">Keep resident (more VRAM)</option>
+            <option value="0">Always release</option>
+          </select></div>
+          <div><label class="label" for="d3d12BgSel">D3D12 background mode</label><select id="d3d12BgSel">
+            <option value="">Core default</option>
+            <option value="no-work">no-work (NVIDIA crash workaround)</option>
+          </select></div>
+          <div><label class="label" for="keepMinFreeSel">Min free disk for texture cache</label><select id="keepMinFreeSel">
+            <option value="">Core default</option>
+            <option value="256">256 MB</option>
+            <option value="512">512 MB</option>
+            <option value="1024">1024 MB</option>
+            <option value="2048">2048 MB</option>
+          </select></div>
+        </div>
+        <label class="check">
+          <input id="driverCacheWarmToggle" type="checkbox" checked />
+          Warm NVIDIA driver shader cache at startup
+        </label>
+        <label class="check">
+          <input id="bgEcoresToggle" type="checkbox" checked />
+          Background efficiency-core placement (hybrid CPUs)
+        </label>
+        <label class="check">
+          <input id="scriptGuardToggle" type="checkbox" checked />
+          Script crash recovery guards (1.0.2.1)
+        </label>
+        <label class="check">
+          <input id="helperEntryToggle" type="checkbox" checked />
+          Early helper-lane check (RDNA 3 note)
+        </label>
+        <label class="check">
+          <input id="filledLevelsToggle" type="checkbox" />
+          Filled texture levels (DILIH — start views at ready mip)
+        </label>
+        <label class="check">
+          <input id="cullFirstToggle" type="checkbox" />
+          Culling waits for its pipelines (DILIH — never skipped)
+        </label>
+        <label class="check">
+          <input id="rtFastTraceToggle" type="checkbox" />
+          Fast ray-tracing path (GIMZZY optimisation)
+        </label>
+        <label class="check">
+          <input id="gpuTimingToggle" type="checkbox" />
+          GPU timing queries (enables submit-ahead too)
+        </label>
+        <label class="check">
+          <input id="streamScoreToggle" type="checkbox" />
+          Log texture stream scores (diagnostic)
+        </label>
+        <label class="check">
+          <input id="rrCheckToggle" type="checkbox" />
+          Log RR input checks (diagnostic)
+        </label>
+        <div class="hint">Path tracing: this core build has no path-tracing mode — LARP_RT is hardware ray tracing on/off only (verified in the binary). The dials above are the real RT-adjacent levers: fast trace path, keep-SR with RR, and GPU timing. If a future core adds a path mode, it lands here.</div>
+      </section>
+
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>

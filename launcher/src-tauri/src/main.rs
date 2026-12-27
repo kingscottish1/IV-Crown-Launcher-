@@ -108,6 +108,22 @@ struct Settings {
     no_tearing: bool,
     lazy_pipelines: bool,
     hide_pipeline_banner: bool,
+    // Contributor leftovers + diagnostics (verified core env vars).
+    thin_priority: String,
+    pipeline_banner: String,
+    dlss_keep_sr: String,
+    d3d12_bg_mode: String,
+    keep_min_free_mb: String,
+    driver_cache_warm: bool,
+    bg_ecores: bool,
+    script_guard: bool,
+    helper_at_entry: bool,
+    filled_levels: bool,
+    cull_first: bool,
+    rt_fast_trace: bool,
+    gpu_timing: bool,
+    stream_score: bool,
+    rr_check: bool,
 }
 
 impl Default for Settings {
@@ -187,6 +203,21 @@ impl Default for Settings {
             no_tearing: false,
             lazy_pipelines: false,
             hide_pipeline_banner: false,
+            thin_priority: String::new(),
+            pipeline_banner: String::new(),
+            dlss_keep_sr: String::new(),
+            d3d12_bg_mode: String::new(),
+            keep_min_free_mb: String::new(),
+            driver_cache_warm: true,
+            bg_ecores: true,
+            script_guard: true,
+            helper_at_entry: true,
+            filled_levels: false,
+            cull_first: false,
+            rt_fast_trace: false,
+            gpu_timing: false,
+            stream_score: false,
+            rr_check: false,
         }
     }
 }
@@ -482,6 +513,43 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     set("LARP_CARD_HEAP_MB", &settings.card_heap_mb);
     set("LARP_GEOMETRY_CHUNK_MB", &settings.geometry_chunk_mb);
     set("LARP_HOST_RAM_FLOOR_MB", &settings.host_ram_floor_mb);
+    // Contributor leftovers + diagnostics: DILIH (filled levels, cull
+    // first), GIMZZY (RT fast trace), plus core-documented guards.
+    set("LARP_THIN_PRIORITY", &settings.thin_priority);
+    set("LARP_PIPELINE_BANNER", &settings.pipeline_banner);
+    set("LARP_DLSS_KEEP_SR", &settings.dlss_keep_sr);
+    set("LARP_D3D12_BG_MODE", &settings.d3d12_bg_mode);
+    set("LARP_KEEP_MIN_FREE_MB", &settings.keep_min_free_mb);
+    if !settings.driver_cache_warm {
+        cmd.env("LARP_DRIVER_CACHE_WARM", "0");
+    }
+    if !settings.bg_ecores {
+        cmd.env("LARP_BG_ECORES", "0");
+    }
+    if !settings.script_guard {
+        cmd.env("LARP_SCRIPT_GUARD", "0");
+    }
+    if !settings.helper_at_entry {
+        cmd.env("LARP_HELPER_AT_ENTRY", "0");
+    }
+    if settings.filled_levels {
+        cmd.env("LARP_FILLED_LEVELS", "1");
+    }
+    if settings.cull_first {
+        cmd.env("LARP_CULL_FIRST", "1");
+    }
+    if settings.rt_fast_trace {
+        cmd.env("LARP_RT_FAST_TRACE", "1");
+    }
+    if settings.gpu_timing {
+        cmd.env("LARP_GPU_TIMING", "1");
+    }
+    if settings.stream_score {
+        cmd.env("LARP_STREAM_SCORE", "1");
+    }
+    if settings.rr_check {
+        cmd.env("LARP_RR_CHECK", "1");
+    }
 }
 
 #[cfg(windows)]

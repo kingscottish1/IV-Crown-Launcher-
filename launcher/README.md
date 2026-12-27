@@ -25,10 +25,23 @@ Design goals, aimed at an RTX 3060 with a single 16 GB RAM stick:
 
 ## Build it (Windows)
 
-Shortcut: double-click `build.ps1` in this folder — it checks for
-Rust/Node, installs npm dependencies if needed, runs the release
-build, and copies `crown-launcher.exe` to the repository root beside
-the core so you can run it immediately.
+Easiest native-local run: double-click **`build-crown.bat` in the
+repository root** — it builds `crown-launcher.exe` on your PC and
+starts it. The result is a real Windows program (Tauri shell +
+WebView2, preinstalled on Windows 11): no browser, no dev server,
+nothing to keep running in the background. Closing the window
+hides it to the tray (F10 brings it back).
+
+Portable pack: `launcher\package-local.ps1 -WithCore` builds and
+stages `dist-local\CrownLauncher\` (+ `CrownLauncher-local.zip`)
+with the launcher, the core (`crown.exe`, else legacy `vodka.exe`)
+and the runtime folders beside it — copy that folder anywhere and
+double-click `crown-launcher.exe`.
+
+Shortcut alternative: double-click `build.ps1` in this folder — it
+checks for Rust/Node, installs npm dependencies if needed, runs the
+release build, and copies `crown-launcher.exe` to the repository
+root beside the core so you can run it immediately.
 
 You need: Rust (rustup), Node.js 20+, and the Microsoft Edge WebView2
 Runtime (preinstalled on Windows 11; install the Evergreen runtime on
@@ -141,6 +154,16 @@ and DirectStorage cache budgets, upload/geometry chunk sizes,
 and a host-RAM floor guard for single-stick systems. Ini-only
 dials (upscaler mode, gamma, TAA, motion blur, warp on/off,
 first-person FOV) stay in F10/settings.ini as documented.
+
+**Contributor fixes & diagnostics:** the remaining core dials
+from the credited contributors (DILIH's filled-levels and
+cull-first, GIMZZY's fast RT trace), GPU timing (also unlocks
+submit-ahead), driver-cache warm probe, E-core placement, script
+guards, helper-lane check, thin-thread priority, DLSS-keep-SR,
+D3D12 background workaround, stream-score/RR-check logging, and
+the DirectStorage min-free-disk guard. Note: this core has no
+path-tracing mode (`LARP_RT` is hardware ray tracing on/off) —
+the RT-adjacent dials above are the real levers.
 
 **Logo:** one mark everywhere — a glowing neon-red crown
 over huge bold neon-blue VI letters on a pure black tile
