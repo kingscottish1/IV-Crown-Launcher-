@@ -95,13 +95,66 @@ function Install-WebView2 {
     if ($proc.ExitCode -ne 0) { throw "WebView2 installer failed with exit code $($proc.ExitCode). Install it from https://developer.microsoft.com/en-us/microsoft-edge/webview2/ then re-run." }
 }
 
-function Test-VcTools {
+function Get-VsInstallPath {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (Test-Path -LiteralPath $vswhere) {
         $found = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
-        if ($found) { return $true }
+        if ($found) { return ($found | Select-Object -First 1) }
+        $found = & $vswhere -latest -products * -property installationPath 2>$null
+        if ($found) { return ($found | Select-Object -First 1) }
     }
-    return $false
+    return $null
+}
+
+function Find-LinkExe {
+    # A registered VC++ component is not proof the linker binary exists:
+    # look for the actual link.exe (vswhere install root + glob fallbacks).
+    $candidates = @()
+    $roots = @()
+    $vs = Get-VsInstallPath
+    if ($vs) { $roots += $vs }
+    $roots += (Join-Path $env:ProgramFiles 'Microsoft Visual Studio')
+    $roots += (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio')
+    foreach ($root in $roots) {
+        if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        $msvcRoot = Join-Path $root 'VC\Tools\MSVC'
+        if (Test-Path -LiteralPath $msvcRoot) {
+            Get-ChildItem -LiteralPath $msvcRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $candidates += $_.FullName }
+        }
+        Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $m = Join-Path $_.FullName 'VC\Tools\MSVC'
+            if (Test-Path -LiteralPath $m) {
+                Get-ChildItem -LiteralPath $m -Directory -ErrorAction SilentlyContinue | ForEach-Object { $candidates += $_.FullName }
+            }
+        }
+    }
+    foreach ($cand in ($candidates | Sort-Object -Descending)) {
+        foreach ($rel in @('bin\Hostx64\x64\link.exe', 'bin\Hostx86\x64\link.exe')) {
+            $candidatePath = Join-Path $cand $rel
+            if (Test-Path -LiteralPath $candidatePath) { return $candidatePath }
+        }
+    }
+    return $null
+}
+
+function Test-VcTools {
+    return [bool](Find-LinkExe)
+}
+
+function Add-VcToolsToPath {
+    $link = Find-LinkExe
+    if ($link) {
+        $env:Path = "$(Split-Path $link -Parent);$env:Path"
+        Write-Host "Found MSVC linker: $link"
+    }
+    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    if (Test-Path -LiteralPath $sdkBin) {
+        $ver = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+        if ($ver) {
+            $x64 = Join-Path $ver.FullName 'x64'
+            if (Test-Path -LiteralPath $x64) { $env:Path = "$x64;$env:Path" }
+        }
+    }
 }
 
 function Install-VcTools {
@@ -122,11 +175,14 @@ if (-not $SkipTools) {
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js still not found after install. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.' }
     if (-not (Test-WebView2)) { Install-WebView2 }
     if (-not (Test-VcTools)) { Install-VcTools }
+    if (-not (Test-VcTools)) { throw 'MSVC linker (link.exe) still not found after install. Open the Visual Studio Installer, repair/modify Build Tools with the C++ (VC++) workload, then re-run.' }
     Write-Host 'All build prerequisites ready.'
 } else {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Rust (cargo) not found. Install it from https://rustup.rs/ then re-run this script.' }
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js not found. Install Node.js 20 or newer from https://nodejs.org/ then re-run this script.' }
 }
+
+Add-VcToolsToPath
 
 if (Test-Path -LiteralPath 'package-lock.json') {
     Write-Host 'Installing npm dependencies (npm ci)...'
