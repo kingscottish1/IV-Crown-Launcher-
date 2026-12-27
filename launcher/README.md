@@ -127,6 +127,12 @@ nvidia-smi while the game runs. Smooth/Ultra presets and the
 Balanced/Quality quick profiles preset FG to DLSS 2x (still
 yours to switch off).
 
+**Logo:** one mark everywhere — a gold crown over gradient
+VI letters on a dark tile (`launcher/assets/crown-logo.png`).
+It is the exe/installer icon, the system-tray icon and the
+header logo. Regenerate the whole set (32-512px PNGs + ICO)
+with `python launcher/tools/make-icon.py` (needs Pillow).
+
 **Lite in the background:** closing the window hides Crown to the
 system tray instead of quitting (idle Rust shell, no workers).
 F10 (global shortcut) or a tray-icon click brings the window back;
