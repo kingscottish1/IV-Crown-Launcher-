@@ -8,6 +8,10 @@ const els = {
   gamePath: $("gamePath"), coreOverride: $("coreOverride"),
   preset: $("preset"), resolution: $("resolution"), frameRate: $("frameRate"),
   pacing: $("pacing"), noMods: $("noMods"), highPriority: $("highPriority"), statusLine: $("statusLine"),
+  upscalerSel: $("upscalerSel"), fgSel: $("fgSel"), fgGenSel: $("fgGenSel"),
+  texDetailSel: $("texDetailSel"), texSharpSel: $("texSharpSel"), sharpenSel: $("sharpenSel"),
+  displaySel: $("displaySel"), anisoSel: $("anisoSel"),
+  rrToggle: $("rrToggle"), rawToggle: $("rawToggle"), fullReflToggle: $("fullReflToggle"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
 };
@@ -62,6 +66,57 @@ function updateProfileSummary() {
     "Profile: " + prof + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off");
 }
 
+const QUICK_PROFILES = {
+  maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true },
+  performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false },
+  balanced: { preset: "3060-low-vram", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
+  quality: { preset: "ultra", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
+  custom: { preset: "custom" },
+};
+
+function applyQuickProfile(key) {
+  const p = QUICK_PROFILES[key];
+  if (!p) return;
+  els.preset.value = p.preset;
+  const hint = PRESET_HINTS[p.preset];
+  if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
+  applyPresetHint();
+  if (key !== "custom") {
+    if (p.upscaler !== undefined) els.upscalerSel.value = p.upscaler;
+    if (p.texture_detail !== undefined) els.texDetailSel.value = p.texture_detail;
+    if (p.texture_sharpness !== undefined) els.texSharpSel.value = p.texture_sharpness;
+    if (p.sharpening !== undefined) els.sharpenSel.value = p.sharpening;
+    if (p.aniso !== undefined) els.anisoSel.value = p.aniso;
+    if (p.no_mods !== undefined) els.noMods.checked = p.no_mods;
+    if (p.ray_reconstruction !== undefined) els.rrToggle.checked = p.ray_reconstruction;
+    if (p.raw_reflections !== undefined) els.rawToggle.checked = p.raw_reflections;
+    if (p.full_reflections !== undefined) els.fullReflToggle.checked = p.full_reflections;
+  }
+  updateProfileSummary();
+  save();
+  setStatus("Profile applied: " + key + " — tweak anything, then Launch.");
+}
+
+async function refreshProfiles(prefer) {
+  try {
+    const names = await invoke("list_profiles");
+    const sel = $("profileSelect");
+    const current = prefer || sel.value;
+    sel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = names && names.length ? "Load profile…" : "(no saved profiles)";
+    sel.appendChild(blank);
+    for (const n of names || []) {
+      const o = document.createElement("option");
+      o.value = n;
+      o.textContent = n;
+      sel.appendChild(o);
+    }
+    if (current && (names || []).includes(current)) sel.value = current;
+  } catch (e) { /* profiles are advisory */ }
+}
+
 function collect() {
   return {
     game_path: els.gamePath.value.trim(),
@@ -72,6 +127,17 @@ function collect() {
     frame_pacing: els.pacing.checked,
     no_mods: els.noMods.checked,
     high_priority: els.highPriority.checked,
+    upscaler: els.upscalerSel.value,
+    frame_generation: els.fgSel.value,
+    frame_generator: els.fgGenSel.value,
+    texture_detail: els.texDetailSel.value,
+    texture_sharpness: els.texSharpSel.value,
+    sharpening: els.sharpenSel.value,
+    aniso: els.anisoSel.value,
+    display_mode: els.displaySel.value,
+    ray_reconstruction: els.rrToggle.checked,
+    raw_reflections: els.rawToggle.checked,
+    full_reflections: els.fullReflToggle.checked,
   };
 }
 
@@ -84,6 +150,17 @@ function apply(settings) {
   els.pacing.checked = settings.frame_pacing !== false;
   els.noMods.checked = settings.no_mods === true;
   els.highPriority.checked = settings.high_priority === true;
+  els.upscalerSel.value = settings.upscaler || "";
+  els.fgSel.value = settings.frame_generation || "";
+  els.fgGenSel.value = settings.frame_generator || "";
+  els.texDetailSel.value = settings.texture_detail || "";
+  els.texSharpSel.value = settings.texture_sharpness || "";
+  els.sharpenSel.value = settings.sharpening || "";
+  els.anisoSel.value = settings.aniso || "";
+  els.displaySel.value = settings.display_mode || "";
+  els.rrToggle.checked = settings.ray_reconstruction === true;
+  els.rawToggle.checked = settings.raw_reflections === true;
+  els.fullReflToggle.checked = settings.full_reflections === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -278,11 +355,12 @@ async function init() {
   });
 
   $("appVersion").textContent = await invoke("app_version").catch(() => "…");
+  refreshProfiles();
 
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
@@ -376,6 +454,51 @@ async function init() {
       setStatus(notes.join(" "));
     } catch (e) { setStatus("Clear failed: " + e); }
     refreshSetup();
+  });
+
+  document.querySelectorAll(".profile-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));
+  });
+
+  $("saveProfileBtn").addEventListener("click", async () => {
+    const name = $("profileName").value.trim();
+    if (!name) { setStatus("Type a profile name first."); return; }
+    try {
+      setStatus(await invoke("save_profile", { name, settings: collect() }));
+      await refreshProfiles(name);
+    } catch (e) { setStatus("Save profile failed: " + e); }
+  });
+
+  $("profileSelect").addEventListener("change", async () => {
+    const name = $("profileSelect").value;
+    if (!name) return;
+    try {
+      apply(await invoke("load_profile", { name }));
+      applyPresetHint();
+      updateProfileSummary();
+      await save();
+      refreshCore();
+      setStatus("Profile loaded: " + name);
+    } catch (e) { setStatus("Load profile failed: " + e); }
+  });
+
+  let deleteProfileArmed = false;
+  $("deleteProfileBtn").addEventListener("click", async () => {
+    const btn = $("deleteProfileBtn");
+    const name = $("profileSelect").value;
+    if (!name) { setStatus("Pick a profile to delete first."); return; }
+    if (!deleteProfileArmed) {
+      deleteProfileArmed = true;
+      btn.textContent = "Sure? Click again";
+      setTimeout(() => { deleteProfileArmed = false; btn.textContent = "Delete"; }, 5000);
+      return;
+    }
+    deleteProfileArmed = false;
+    btn.textContent = "Delete";
+    try {
+      setStatus(await invoke("delete_profile", { name }));
+      await refreshProfiles();
+    } catch (e) { setStatus("Delete profile failed: " + e); }
   });
 
   $("savesBtn").addEventListener("click", async () => {

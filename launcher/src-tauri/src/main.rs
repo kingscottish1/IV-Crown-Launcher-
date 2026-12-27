@@ -36,6 +36,19 @@ struct Settings {
     no_mods: bool,
     /// Opt-in: raise the core process priority after launch (anti-stutter).
     high_priority: bool,
+    // Graphics dials passed as documented core env vars at launch.
+    // Empty = unset (core/settings.ini default applies).
+    upscaler: String,
+    frame_generation: String,
+    frame_generator: String,
+    texture_detail: String,
+    texture_sharpness: String,
+    sharpening: String,
+    aniso: String,
+    display_mode: String,
+    ray_reconstruction: bool,
+    raw_reflections: bool,
+    full_reflections: bool,
 }
 
 impl Default for Settings {
@@ -49,6 +62,17 @@ impl Default for Settings {
             frame_pacing: true,
             no_mods: false,
             high_priority: false,
+            upscaler: String::new(),
+            frame_generation: String::new(),
+            frame_generator: String::new(),
+            texture_detail: String::new(),
+            texture_sharpness: String::new(),
+            sharpening: String::new(),
+            aniso: String::new(),
+            display_mode: String::new(),
+            ray_reconstruction: false,
+            raw_reflections: false,
+            full_reflections: false,
         }
     }
 }
@@ -215,6 +239,36 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
     Ok(pid)
 }
 
+/// Documented core env vars for the graphics dials (README env table /
+/// settings.ini overrides: "while set, the variable wins" on direct
+/// launches). Empty fields stay unset so core defaults apply.
+fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
+    let mut set = |key: &str, value: &str| {
+        if !value.trim().is_empty() {
+            cmd.env(key, value.trim());
+        }
+    };
+    set("LARP_UPSCALER", &settings.upscaler);
+    set("LARP_FRAME_GENERATION", &settings.frame_generation);
+    set("LARP_FRAME_GENERATOR", &settings.frame_generator);
+    set("LARP_TEXTURE_DETAIL", &settings.texture_detail);
+    set("LARP_SECONDARY_MIP_BIAS", &settings.texture_sharpness);
+    set("LARP_SHARPENING", &settings.sharpening);
+    set("LARP_DISPLAY_MODE", &settings.display_mode);
+    if settings.aniso == "off" {
+        cmd.env("LARP_ANISO_16", "0");
+    }
+    if settings.ray_reconstruction {
+        cmd.env("LARP_RR", "1");
+    }
+    if settings.raw_reflections {
+        cmd.env("LARP_RR_RAW", "1");
+    }
+    if settings.full_reflections {
+        cmd.env("LARP_FULL_REFLECTIONS", "1");
+    }
+}
+
 #[cfg(windows)]
 fn set_high_priority(pid: u32) {
     // Best-effort anti-stutter nudge: raise the core's priority class.
@@ -257,6 +311,7 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
     if settings.no_mods {
         cmd.env("LARP_NO_MODS", "1");
     }
+    apply_graphics_env(&mut cmd, &settings);
 
     let pid = spawn_to_log(&mut cmd, &state)?;
     if settings.high_priority {
@@ -1003,7 +1058,7 @@ fn diagnostics() -> String {
     }
     let sys = system_info();
     let mut text = format!(
-        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {} no_mods: {} priority_high: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
+        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {} no_mods: {} priority_high: {}\nupscaler: {} frame_gen: {}/{}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
         env!("CARGO_PKG_VERSION"),
         core_name,
         game_name,
@@ -1013,6 +1068,9 @@ fn diagnostics() -> String {
         settings.frame_pacing,
         settings.no_mods,
         settings.high_priority,
+        settings.upscaler,
+        settings.frame_generation,
+        settings.frame_generator,
         sys.gpu,
         sys.vram,
         sys.driver,
@@ -1221,6 +1279,61 @@ fn top_memory_apps() -> Vec<String> {
     top_memory_apps_impl()
 }
 
+fn profiles_path() -> PathBuf {
+    exe_dir().join("crown-launcher-profiles.json")
+}
+
+fn load_profiles() -> std::collections::HashMap<String, Settings> {
+    fs::read_to_string(profiles_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_profiles(map: &std::collections::HashMap<String, Settings>) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(map)
+        .map_err(|e| format!("profiles serialise: {e}"))?;
+    fs::write(profiles_path(), text).map_err(|e| format!("profiles write: {e}"))
+}
+
+#[tauri::command]
+fn list_profiles() -> Vec<String> {
+    let mut names: Vec<String> = load_profiles().into_keys().collect();
+    names.sort();
+    names
+}
+
+#[tauri::command]
+fn save_profile(name: String, settings: Settings) -> Result<String, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Type a profile name first.".into());
+    }
+    let mut map = load_profiles();
+    map.insert(name.clone(), settings);
+    write_profiles(&map)?;
+    Ok(format!("Saved profile '{name}'."))
+}
+
+#[tauri::command]
+fn load_profile(name: String) -> Result<Settings, String> {
+    load_profiles()
+        .get(name.trim())
+        .cloned()
+        .ok_or_else(|| format!("Profile not found: {}", name.trim()))
+}
+
+#[tauri::command]
+fn delete_profile(name: String) -> Result<String, String> {
+    let name = name.trim().to_string();
+    let mut map = load_profiles();
+    if map.remove(&name).is_none() {
+        return Err(format!("Profile not found: {name}"));
+    }
+    write_profiles(&map)?;
+    Ok(format!("Deleted profile '{name}'."))
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -1253,7 +1366,11 @@ fn main() {
             diagnostics,
             open_data_folder,
             ram_info,
-            top_memory_apps
+            top_memory_apps,
+            list_profiles,
+            save_profile,
+            load_profile,
+            delete_profile
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

@@ -93,6 +93,19 @@ Ultra (1440p/120, Series X) for good PCs, plus an opt-in High-priority
 anti-stutter toggle. The header/footer credit kingscottishdev /
 kingscottis1Lives, with GitHub/TikTok/Facebook buttons.
 
+**Graphics card (everything tweakable):** quick profiles (Max FPS /
+Performance / Balanced / Quality / Custom) plus named profiles you
+save yourself, and per-dial controls passed as documented core env
+vars at launch — upscaler, frame generation + type (2x), texture
+detail (big VRAM saver), texture sharpness, sharpening, display
+mode, anisotropic filtering, Ray Reconstruction, raw/full
+reflections. Upscaler *mode*, draw distance and traffic/pedestrian
+densities live in the core's `settings.ini`, so those stay in-game
+F10 tweaks — the UI's F10 card lists what each dial does for FPS
+and stutter. Note the old Windows launcher clears some of these
+variables and writes settings.ini instead; on direct launches the
+variable wins, which is what this launcher relies on.
+
 ## Status
 
 **1.0.0 production hardening.** Hardened for release: tightened CSP,

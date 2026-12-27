@@ -102,12 +102,114 @@
         </label>
         <div class="hint" id="presetHint"></div>
         <div class="hint" id="profileSummary"></div>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <button type="button" class="small profile-btn" data-profile="maxfps">Max FPS</button>
+          <button type="button" class="small profile-btn" data-profile="performance">Performance</button>
+          <button type="button" class="small profile-btn" data-profile="balanced">Balanced</button>
+          <button type="button" class="small profile-btn" data-profile="quality">Quality</button>
+          <button type="button" class="small profile-btn" data-profile="custom">Custom</button>
+        </div>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <input id="profileName" type="text" spellcheck="false" placeholder="Profile name (e.g. Potato night)" />
+          <button id="saveProfileBtn" type="button">Save profile</button>
+          <select id="profileSelect"></select>
+          <button id="deleteProfileBtn" type="button">Delete</button>
+        </div>
+        <div class="hint">Quick profiles fill the fields below (tweak anything after). Named profiles save every setting on this page.</div>
         <div class="hint">
           Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
           VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays
           off by default (it costs VRAM) — enable it in-game via F10 → Graphics
           if your card has headroom (3060 12 GB: optional; 8 GB: leave off).
         </div>
+      </section>
+
+      <section class="card">
+        <span class="label">Graphics — applies at launch</span>
+        <div class="grid">
+          <div>
+            <label class="label" for="upscalerSel">Upscaler</label>
+            <select id="upscalerSel">
+              <option value="">Core default (auto)</option>
+              <option value="dlss">DLSS</option>
+              <option value="fsr">FSR</option>
+              <option value="xess">XeSS</option>
+              <option value="off">Off (game TAAU)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="fgSel">Frame generation</label>
+            <select id="fgSel">
+              <option value="">Core default</option>
+              <option value="2x">2x (double FPS)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="fgGenSel">Frame gen type</label>
+            <select id="fgGenSel">
+              <option value="">Core default</option>
+              <option value="dlss">DLSS FG</option>
+              <option value="fsr">FSR FG</option>
+              <option value="xess">XeSS FG</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="texDetailSel">Texture detail (VRAM)</label>
+            <select id="texDetailSel">
+              <option value="">Full</option>
+              <option value="1 level down">1 level down</option>
+              <option value="2 levels down">2 levels down (big VRAM saver)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="texSharpSel">Texture sharpness</label>
+            <select id="texSharpSel">
+              <option value="">Sharp (default)</option>
+              <option value="sharp">Sharp</option>
+              <option value="soft">Soft (less shimmer)</option>
+              <option value="off">Off (blurrier)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="sharpenSel">Upscaler sharpening</label>
+            <select id="sharpenSel">
+              <option value="">Core default</option>
+              <option value="0.0">0.0 — off</option>
+              <option value="0.3">0.3</option>
+              <option value="0.5">0.5</option>
+              <option value="0.7">0.7</option>
+              <option value="1.0">1.0 — max</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="displaySel">Display mode</label>
+            <select id="displaySel">
+              <option value="">Borderless (default)</option>
+              <option value="borderless">Borderless fullscreen</option>
+              <option value="windowed">Windowed</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="anisoSel">Anisotropic filtering</label>
+            <select id="anisoSel">
+              <option value="">16x (default)</option>
+              <option value="off">Game default (potato saver)</option>
+            </select>
+          </div>
+        </div>
+        <label class="check">
+          <input id="rrToggle" type="checkbox" />
+          Ray Reconstruction (DLSS denoised reflections/shadows — costs FPS/VRAM)
+        </label>
+        <label class="check">
+          <input id="rawToggle" type="checkbox" />
+          Raw reflections (sharper, needs RR on — costs FPS/VRAM)
+        </label>
+        <label class="check">
+          <input id="fullReflToggle" type="checkbox" />
+          Full-detail reflections (costs some FPS)
+        </label>
+        <div class="hint">These set documented core variables for this launch. Upscaler <em>mode</em>, draw distance and traffic/pedestrian densities live in the core's settings.ini — those are the F10 live tweaks below.</div>
       </section>
 
       <section class="card actions">
@@ -133,6 +235,18 @@
         <pre id="logOut" class="log">(no log yet — launch once)</pre>
         <pre id="configOut" class="log" hidden></pre>
       </section>
+
+      <details class="card">
+        <summary><strong>Tweak live while you play — F10 menu</strong></summary>
+        <ul class="tips">
+          <li><strong>Upscaler mode:</strong> Native/DLAA is sharpest but heaviest; Quality is the sweet spot; Performance/Ultra Performance buys the most FPS. Biggest lever after resolution.</li>
+          <li><strong>Draw distance:</strong> lower it to fix streaming stutter on single-stick RAM.</li>
+          <li><strong>Pedestrian &amp; traffic density:</strong> lower = smoother driving, less CPU load.</li>
+          <li><strong>Texture quality/detail:</strong> lower saves VRAM fast (each level-down cuts nearest-texture memory by ~75%).</li>
+          <li><strong>Ray Reconstruction / Raw reflections:</strong> off on potato, on for beast PCs.</li>
+          <li>Frame generation (2x) can also be flipped in F10; DLSS FG is the best-looking on RTX 30/40. Changes in F10 save to settings.ini for next launch.</li>
+        </ul>
+      </details>
 
       <details class="card">
         <summary><strong>Tips: RTX 3060 + 16 GB (single stick)</strong></summary>
