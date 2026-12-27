@@ -18,6 +18,8 @@ if errorlevel 1 (
     echo.
     echo BUILD FAILED - the error is shown above.
     echo Copy that text and paste it to Crown support.
+    echo Press any key to close this window.
+    pause
 ) else (
     if exist "%~dp0crown-launcher.exe" (
         echo.
@@ -27,9 +29,8 @@ if errorlevel 1 (
         echo.
         echo Build finished but crown-launcher.exe was not copied to the repo root.
         echo Look in launcher\src-tauri\target\release\ for the exe and the NSIS installer.
+        echo Press any key to close this window.
+        pause
     )
 )
-echo.
-echo Press any key to close this window.
-pause
 endlocal

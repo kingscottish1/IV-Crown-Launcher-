@@ -296,7 +296,22 @@
               <option value="10">10% — smooth crowds</option>
             </select>
           </div>
-          <div>
+                  <div>
+          <label class="label" for="overlayThemeSel">F10 menu / F9 overlay theme</label>
+          <select id="overlayThemeSel">
+            <option value="crown">Crown Matrix (ours)</option>
+            <option value="ember">Ember (core default)</option>
+            <option value="vice">Vice</option>
+            <option value="ocean">Ocean</option>
+            <option value="obsidian">Obsidian</option>
+            <option value="leonida">Leonida</option>
+            <option value="zinc">Zinc</option>
+            <option value="paper">Paper</option>
+            <option value="chalk">Chalk</option>
+            <option value="ink">Ink</option>
+          </select>
+        </div>
+<div>
             <label class="label" for="perfOverlaySel">Performance overlay</label>
             <select id="perfOverlaySel">
               <option value="">Saved preference</option>
@@ -1099,6 +1114,8 @@
       <section class="card" data-tab="saves">
         <div class="row between"><span class="label" style="margin: 0">Saves — your VODKA saves carry over</span><button id="savesRefreshBtn" class="small">Refresh</button></div>
         <div id="savesStatus" class="hint">checking saves…</div>
+        <input id="savesDataDirIn" type="hidden" />
+        <div id="savesCandidates" class="hint"></div>
         <div class="hint">Crown launches the core with the same data folder the VODKA launcher used, so existing saves load as-is. Nothing is moved or deleted.</div>
         <div class="row" style="margin-top: 8px"><button id="savesOpenBtn" class="small">Open saves folder</button></div>
       </section>

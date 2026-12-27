@@ -59,6 +59,8 @@ struct Settings {
     traffic_density: String,
     crowd_density: String,
     perf_overlay: String,
+    overlay_theme: String,
+    saves_data_dir: String,
     panel_key: String,
     dlss_preset: String,
     ultrawide: bool,
@@ -211,6 +213,8 @@ impl Default for Settings {
             traffic_density: String::new(),
             crowd_density: String::new(),
             perf_overlay: String::new(),
+            overlay_theme: "crown".to_string(),
+            saves_data_dir: String::new(),
             panel_key: String::new(),
             dlss_preset: String::new(),
             ultrawide: false,
@@ -396,6 +400,81 @@ fn hide_console(cmd: &mut Command) {
 #[cfg(not(windows))]
 fn hide_console(_cmd: &mut Command) {}
 
+#[cfg(windows)]
+type ConsoleHwnd = *mut std::ffi::c_void;
+
+#[cfg(windows)]
+fn console_window_ids() -> Vec<isize> {
+    unsafe extern "system" fn collect(hwnd: ConsoleHwnd, lparam: isize) -> i32 {
+        extern "system" {
+            fn GetClassNameW(hwnd: ConsoleHwnd, buf: *mut u16, cap: i32) -> i32;
+        }
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if n > 0 && String::from_utf16_lossy(&buf[..n as usize]) == "ConsoleWindowClass" {
+            let ids = &mut *(lparam as *mut Vec<isize>);
+            ids.push(hwnd as isize);
+        }
+        1
+    }
+    extern "system" {
+        fn EnumWindows(
+            cb: unsafe extern "system" fn(ConsoleHwnd, isize) -> i32,
+            lparam: isize,
+        ) -> i32;
+    }
+    let mut ids: Vec<isize> = Vec::new();
+    unsafe {
+        EnumWindows(collect, &mut ids as *mut Vec<isize> as isize);
+    }
+    ids
+}
+
+#[cfg(not(windows))]
+fn console_window_ids() -> Vec<isize> {
+    Vec::new()
+}
+
+#[cfg(windows)]
+fn hide_new_console_windows(before: &[isize]) {
+    extern "system" {
+        fn IsWindowVisible(hwnd: ConsoleHwnd) -> i32;
+        fn ShowWindow(hwnd: ConsoleHwnd, cmd: i32) -> i32;
+    }
+    for id in console_window_ids() {
+        if before.contains(&id) {
+            continue;
+        }
+        unsafe {
+            if IsWindowVisible(id as ConsoleHwnd) != 0 {
+                ShowWindow(id as ConsoleHwnd, 0);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_new_console_windows(_before: &[isize]) {}
+
+/// Best-effort: the core launches the game itself, and that grandchild
+/// can pop a classic console window even though Crown spawns the core
+/// windowless with output redirected to the Crown log. Hide console
+/// windows that appear shortly after spawn (never ones already open,
+/// never killing anything — the game keeps running and its core log
+/// stays in Crown's log view).
+#[cfg(windows)]
+fn schedule_console_hide(before: Vec<isize>) {
+    std::thread::spawn(move || {
+        for _ in 0..12 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            hide_new_console_windows(&before);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn schedule_console_hide(_before: Vec<isize>) {}
+
 #[tauri::command]
 fn get_core_info(core_override: String) -> CoreInfo {
     match find_core(&core_override) {
@@ -475,7 +554,7 @@ fn apply_env(cmd: &mut Command, settings: &Settings, include_pacing: bool) {
     // launcher used (LARP_DATA_DIR override, else beside-core data/,
     // else %LOCALAPPDATA%\larp\data) — so existing VODKA saves and
     // settings.ini live in exactly the folder Crown launches with.
-    cmd.env("LARP_DATA_DIR", core_data_dir());
+    cmd.env("LARP_DATA_DIR", effective_data_dir(settings));
 }
 
 fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
@@ -487,6 +566,7 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
             ));
         }
     }
+    let before_windows = console_window_ids();
     let out = fs::File::create(log_path()).map_err(|e| format!("log create: {e}"))?;
     let err = out.try_clone().map_err(|e| format!("log clone: {e}"))?;
     cmd.stdin(Stdio::null())
@@ -495,6 +575,7 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
     hide_console(cmd);
     let child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
     let pid = child.id();
+    schedule_console_hide(before_windows);
     *state.child_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
     Ok(pid)
 }
@@ -623,7 +704,7 @@ fn apply_ini_settings(settings: &Settings) {
     if writes.is_empty() {
         return;
     }
-    let dir = core_data_dir();
+    let dir = effective_data_dir(settings);
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -655,6 +736,17 @@ fn env_set(cmd: &mut Command, key: &str, value: &str) {
     }
 }
 
+const CROWN_OVERLAY_THEME: &str = "vice;bg=#020a06;panel=#03140b;surface=#06301a;surface-hover=#0a4423;border=#0f5c33;border-strong=#00ff8c;fg=#dcffe9;fg-muted=#7fc79b;fg-subtle=#4d8562;accent=#00ff8c;accent-fg=#021207;ok=#3fb68b;warn=#d29922;danger=#ff5470;glow=#00ff8c;sky-top=#020a06;sky-mid=#04301a;sky-low=#0d5c31;night=#020a06;day=#dcffe9";
+
+fn overlay_theme_spec(choice: &str) -> &str {
+    match choice.trim() {
+        "ember" | "obsidian" | "paper" | "vice" | "ocean" | "leonida" | "zinc" | "chalk" | "ink" => {
+            choice.trim()
+        }
+        _ => CROWN_OVERLAY_THEME,
+    }
+}
+
 fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     env_set(cmd, "LARP_UPSCALER", &settings.upscaler);
     env_set(cmd, "LARP_FRAME_GENERATION", &settings.frame_generation);
@@ -670,6 +762,7 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     env_set(cmd, "LARP_TRAFFIC_DENSITY", &settings.traffic_density);
     env_set(cmd, "LARP_CROWD_DENSITY", &settings.crowd_density);
     env_set(cmd, "LARP_PERF_OVERLAY", &settings.perf_overlay);
+    env_set(cmd, "LARP_OVERLAY_THEME", overlay_theme_spec(&settings.overlay_theme));
     env_set(cmd, "LARP_PANEL_KEY", &settings.panel_key);
     env_set(cmd, "LARP_DLSS_PRESET", &settings.dlss_preset);
     if settings.aniso == "off" {
@@ -1873,12 +1966,22 @@ fn install_crown_places() -> Result<String, String> {
 }
 
 #[derive(Serialize)]
+struct SaveCandidate {
+    label: String,
+    path: String,
+    exists: bool,
+    file_count: usize,
+    save_dirs: Vec<String>,
+    effective: bool,
+}
+
+#[derive(Serialize)]
 struct SavesStatus {
     data_dir: String,
     source: String,
     save_files: usize,
     save_dirs: Vec<String>,
-    others: Vec<String>,
+    candidates: Vec<SaveCandidate>,
     mods_dir: String,
     mods_exists: bool,
     asi_count: usize,
@@ -1935,26 +2038,79 @@ fn find_save_dirs(dir: &Path, depth: usize) -> Vec<String> {
     out
 }
 
+fn push_data_candidate(out: &mut Vec<(String, PathBuf)>, label: &str, path: PathBuf) {
+    if !out.iter().any(|(_, p)| p == &path) {
+        out.push((label.to_string(), path));
+    }
+}
+
+fn data_dir_candidates() -> Vec<(String, PathBuf)> {
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    if let Ok(v) = std::env::var("LARP_DATA_DIR") {
+        if !v.trim().is_empty() {
+            push_data_candidate(&mut out, "env override (LARP_DATA_DIR)", PathBuf::from(v.trim()));
+        }
+    }
+    push_data_candidate(&mut out, "beside-core data", core_dir.join("data"));
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        if !local.trim().is_empty() {
+            let base = Path::new(local.trim());
+            push_data_candidate(&mut out, "AppData (larp)", base.join("larp").join("data"));
+            push_data_candidate(&mut out, "AppData (vodka, legacy)", base.join("vodka").join("data"));
+        }
+    }
+    push_data_candidate(&mut out, "launcher folder data", exe_dir().join("data"));
+    out
+}
+
+/// Auto-find: the first candidate folder that actually contains save
+/// folders (`<SCID>/saves/...`), like Find-my-game for saves. This is
+/// what makes a VODKA install's saves just load under Crown.
+fn find_best_saves_dir() -> Option<PathBuf> {
+    for (_, path) in data_dir_candidates() {
+        if path.is_dir() && !find_save_dirs(&path, 3).is_empty() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn effective_data_dir(settings: &Settings) -> PathBuf {
+    let chosen = settings.saves_data_dir.trim();
+    if !chosen.is_empty() {
+        return PathBuf::from(chosen);
+    }
+    if let Some(best) = find_best_saves_dir() {
+        return best;
+    }
+    core_data_dir()
+}
+
 /// Where Crown launches the core with its data (saves/settings) and
-/// mods: the effective folder, save folders found in it, any other
-/// candidate folders that also hold files, and the mods folder state.
+/// mods: the effective folder (chosen, auto-found, or documented
+/// default), every candidate folder with its save/file state, and the
+/// mods folder state.
 #[tauri::command]
-fn saves_status() -> SavesStatus {
+fn saves_status(settings: Settings) -> SavesStatus {
     let core_dir = find_core("")
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(exe_dir);
     let beside = core_dir.join("data");
-    let appdata = std::env::var("LOCALAPPDATA")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .map(|v| Path::new(v.trim()).join("larp").join("data"));
-    let env_dir = std::env::var("LARP_DATA_DIR")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .map(|v| PathBuf::from(v.trim()));
-    let effective = core_data_dir();
-    let source = if env_dir.is_some() {
+    let effective = effective_data_dir(&settings);
+    let chosen_owned = settings.saves_data_dir.trim().to_string();
+    let best = find_best_saves_dir();
+    let env_set = std::env::var("LARP_DATA_DIR")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+    let source = if !chosen_owned.is_empty() && effective == PathBuf::from(&chosen_owned) {
+        "your chosen folder (Saves tab)"
+    } else if env_set && effective == core_data_dir() {
         "env override (LARP_DATA_DIR)"
+    } else if best.as_ref() == Some(&effective) {
+        "auto-found saves"
     } else if effective == beside {
         "beside the core (portable data folder)"
     } else {
@@ -1962,28 +2118,20 @@ fn saves_status() -> SavesStatus {
     };
     let save_dirs = find_save_dirs(&effective, 3);
     let save_files = count_files_capped(&effective, 5000);
-    let mut others = Vec::new();
-    let mut candidates: Vec<(String, PathBuf)> = Vec::new();
-    if beside != effective {
-        candidates.push(("beside-core data".to_string(), beside.clone()));
-    }
-    if let Some(ap) = &appdata {
-        if *ap != effective {
-            candidates.push(("AppData data".to_string(), ap.clone()));
-        }
-    }
-    if let Some(ev) = &env_dir {
-        if *ev != effective {
-            candidates.push(("env override".to_string(), ev.clone()));
-        }
-    }
-    for (label, path) in candidates {
-        let dirs = find_save_dirs(&path, 3);
-        let n = count_files_capped(&path, 5000);
-        if !dirs.is_empty() || n > 0 {
-            others.push(format!("{label}: {} ({n} files)", path.display()));
-        }
-    }
+    let candidates = data_dir_candidates()
+        .iter()
+        .map(|(label, path)| {
+            let exists = path.is_dir();
+            SaveCandidate {
+                label: label.clone(),
+                path: path.display().to_string(),
+                exists,
+                file_count: if exists { count_files_capped(path, 5000) } else { 0 },
+                save_dirs: find_save_dirs(path, 3).into_iter().take(4).collect(),
+                effective: *path == effective,
+            }
+        })
+        .collect();
     let mods_dir = match std::env::var("LARP_MODS_DIR") {
         Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
         _ => core_dir.join("mods"),
@@ -2021,7 +2169,7 @@ fn saves_status() -> SavesStatus {
         source: source.to_string(),
         save_files,
         save_dirs,
-        others,
+        candidates,
         mods_dir: mods_dir.display().to_string(),
         mods_exists: mods_dir.is_dir(),
         asi_count,

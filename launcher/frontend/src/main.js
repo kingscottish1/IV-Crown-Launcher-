@@ -14,7 +14,10 @@ const els = {
   rrToggle: $("rrToggle"), rawToggle: $("rawToggle"), fullReflToggle: $("fullReflToggle"),
   reflexSel: $("reflexSel"), vsyncSel: $("vsyncSel"), renderScaleSel: $("renderScaleSel"),
   drawSel: $("drawSel"), trafficSel: $("trafficSel"), crowdSel: $("crowdSel"),
-  perfOverlaySel: $("perfOverlaySel"), panelKeySel: $("panelKeySel"), dlssPresetInput: $("dlssPresetInput"),
+  perfOverlaySel: $("perfOverlaySel"),
+  overlayThemeSel: $("overlayThemeSel"),
+  savesDataDirIn: $("savesDataDirIn"),
+  savesCandidates: $("savesCandidates"), panelKeySel: $("panelKeySel"), dlssPresetInput: $("dlssPresetInput"),
   ultrawideToggle: $("ultrawideToggle"), letterboxToggle: $("letterboxToggle"),
   hdrToggle: $("hdrToggle"), asyncToggle: $("asyncToggle"),
   streamSel: $("streamSel"), adaptiveToggle: $("adaptiveToggle"),
@@ -310,6 +313,7 @@ const HELP_TEXT = {
   iniHdrPeakSel: "HDR peak brightness in nits (settings.ini hdr_peak_brightness): match your display. 400-2000 in steps, or 2500/3000/4000. Title default 1000. Only with HDR on.",
   iniHdrBrightSel: "HDR picture brightness 0-100 (settings.ini hdr_brightness, default 50): overall brightness inside the peak limit. Coarse steps here; fine steps live in F10 Display sliders.",
   iniHdrBlackSel: "HDR black level 0-100 (settings.ini hdr_black_level, default 50): lower = deeper blacks. Coarse steps here; fine steps live in F10.",
+  overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. The words the core draws (its name/version) are part of its binary and cannot be re-skinned from the launcher.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
   global_illumination_qualitySel: "Global illumination quality (settings.ini global_illumination_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -540,6 +544,7 @@ function collect() {
     traffic_density: els.trafficSel.value,
     crowd_density: els.crowdSel.value,
     perf_overlay: els.perfOverlaySel.value,
+    overlay_theme: els.overlayThemeSel.value,
     panel_key: els.panelKeySel.value,
     dlss_preset: els.dlssPresetInput.value.trim(),
     ultrawide: els.ultrawideToggle.checked,
@@ -657,6 +662,7 @@ function collect() {
     water_reflection_res_x: els.water_reflection_res_xSel.value,
     water_reflection_res_y: els.water_reflection_res_ySel.value,
     matrix_rain: els.rainToggle.checked,
+    saves_data_dir: els.savesDataDirIn.value,
   };
 }
 
@@ -687,6 +693,7 @@ function apply(settings) {
   els.trafficSel.value = settings.traffic_density || "";
   els.crowdSel.value = settings.crowd_density || "";
   els.perfOverlaySel.value = settings.perf_overlay || "";
+  els.overlayThemeSel.value = settings.overlay_theme || "crown";
   els.panelKeySel.value = settings.panel_key || "";
   els.dlssPresetInput.value = settings.dlss_preset || "";
   els.ultrawideToggle.checked = settings.ultrawide === true;
@@ -805,6 +812,7 @@ function apply(settings) {
   els.water_reflection_res_ySel.value = settings.water_reflection_res_y || "";
   els.rainToggle.checked = settings.matrix_rain !== false;
   if (els.rainToggle2) els.rainToggle2.checked = els.rainToggle.checked;
+  els.savesDataDirIn.value = settings.saves_data_dir || "";
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -966,7 +974,7 @@ function initTabs(initialGamePath) {
 
 async function refreshSaves() {
   try {
-    const s = await invoke("saves_status");
+    const s = await invoke("saves_status", { settings: collect() });
     const bits = [];
     bits.push(`Crown uses this data folder: ${s.data_dir} (${s.source})`);
     if (s.save_dirs && s.save_dirs.length) {
@@ -974,13 +982,59 @@ async function refreshSaves() {
     } else if (s.save_files > 0) {
       bits.push(`No save folder inside yet (${s.save_files} files in the data folder) — saves appear here after you play.`);
     } else {
-      bits.push("No data folder yet — it is created on first launch, in the same place the old VODKA launcher used.");
+      bits.push("No save folders found in any known location yet — after your first Crown launch, saves appear in the folder above.");
     }
-    if (s.others && s.others.length) bits.push(`Other data folders with files: ${s.others.join(" · ")}`);
     els.savesStatus.textContent = bits.join("\n");
     els.modsStatus.textContent = s.mods_exists
       ? `Mods folder: ${s.mods_dir} (${s.asi_count} .asi mod file(s) found).`
       : `Mods folder not found yet: ${s.mods_dir} — install Kerosene from the checklist (Game tab) or create it beside the core.`;
+    const box = els.savesCandidates;
+    box.innerHTML = "";
+    async function chooseSaves(path) {
+      try {
+        els.savesDataDirIn.value = path;
+        await invoke("save_settings", { settings: { ...collect(), saves_data_dir: path } });
+        setStatus(path ? `Saves folder set: ${path}` : "Saves folder: auto-find on");
+        await refreshSaves();
+      } catch (e) { setStatus("Could not set saves folder: " + e); }
+    }
+    if (els.savesDataDirIn.value) {
+      const row = document.createElement("div");
+      row.className = "row between";
+      row.style.marginTop = "6px";
+      const info = document.createElement("span");
+      info.className = "hint";
+      info.style.margin = "0";
+      info.textContent = "Auto-find is off — you picked a folder manually.";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "small";
+      b.textContent = "Auto-find saves";
+      b.addEventListener("click", () => { chooseSaves(""); });
+      row.appendChild(info);
+      row.appendChild(b);
+      box.appendChild(row);
+    }
+    (s.candidates || []).forEach((c) => {
+      const row = document.createElement("div");
+      row.className = "row between";
+      row.style.marginTop = "6px";
+      const info = document.createElement("span");
+      info.className = "hint";
+      info.style.margin = "0";
+      const saveTxt = c.save_dirs && c.save_dirs.length ? ` · ${c.save_dirs.length} save folder(s)` : "";
+      info.textContent = `${c.label}: ${c.path}${c.exists ? ` (${c.file_count} files${saveTxt})` : " (not present)"}${c.effective ? " — IN USE" : ""}`;
+      row.appendChild(info);
+      if (!c.effective && c.exists) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "small";
+        b.textContent = "Use this folder";
+        b.addEventListener("click", () => { chooseSaves(c.path); });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
   } catch (e) {
     els.savesStatus.textContent = "Saves status unavailable: " + e;
   }
@@ -1169,7 +1223,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "overlayThemeSel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
