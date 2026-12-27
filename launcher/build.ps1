@@ -141,19 +141,57 @@ function Test-VcTools {
     return [bool](Find-LinkExe)
 }
 
+function Get-WindowsSdkVersion {
+    $libRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Lib'
+    if (-not (Test-Path -LiteralPath $libRoot)) { return $null }
+    $vers = Get-ChildItem -LiteralPath $libRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' } | Sort-Object Name -Descending
+    foreach ($v in $vers) {
+        if (Test-Path -LiteralPath (Join-Path $v.FullName 'um\x64\kernel32.lib')) { return $v }
+    }
+    return $null
+}
+
+function Test-WindowsSdk {
+    return [bool](Get-WindowsSdkVersion)
+}
+
 function Add-VcToolsToPath {
+    # Mimics the VsDevCmd environment (PATH + LIB + INCLUDE) that rustc/cc
+    # expect; a plain shell does not have these set (LNK1181 otherwise).
     $link = Find-LinkExe
+    $msvcDir = $null
     if ($link) {
         $env:Path = "$(Split-Path $link -Parent);$env:Path"
         Write-Host "Found MSVC linker: $link"
+        $msvcDir = Split-Path (Split-Path (Split-Path $link -Parent) -Parent) -Parent
     }
-    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-    if (Test-Path -LiteralPath $sdkBin) {
-        $ver = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' } | Sort-Object Name -Descending | Select-Object -First 1
-        if ($ver) {
-            $x64 = Join-Path $ver.FullName 'x64'
-            if (Test-Path -LiteralPath $x64) { $env:Path = "$x64;$env:Path" }
+    $sdkVer = Get-WindowsSdkVersion
+    if ($sdkVer) {
+        $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+        $sdkBin = Join-Path (Join-Path (Join-Path $kitsRoot 'bin') $sdkVer.Name) 'x64'
+        if (Test-Path -LiteralPath $sdkBin) { $env:Path = "$sdkBin;$env:Path" }
+
+        $libDirs = @()
+        if ($msvcDir) { $libDirs += (Join-Path $msvcDir 'lib\x64') }
+        $libDirs += (Join-Path $sdkVer.FullName 'um\x64')
+        $libDirs += (Join-Path $sdkVer.FullName 'ucrt\x64')
+
+        $incDirs = @()
+        if ($msvcDir) { $incDirs += (Join-Path $msvcDir 'include') }
+        $sdkIncludeBase = Join-Path (Join-Path $kitsRoot 'Include') $sdkVer.Name
+        foreach ($sub in @('shared', 'ucrt', 'um', 'winrt', 'cppwinrt')) { $incDirs += (Join-Path $sdkIncludeBase $sub) }
+
+        $existingLib = @($libDirs | Where-Object { Test-Path -LiteralPath $_ })
+        if ($existingLib.Count -gt 0) {
+            $joined = $existingLib -join ';'
+            if ($env:LIB) { $env:LIB = "$joined;$env:LIB" } else { $env:LIB = $joined }
         }
+        $existingInc = @($incDirs | Where-Object { Test-Path -LiteralPath $_ })
+        if ($existingInc.Count -gt 0) {
+            $joinedInc = $existingInc -join ';'
+            if ($env:INCLUDE) { $env:INCLUDE = "$joinedInc;$env:INCLUDE" } else { $env:INCLUDE = $joinedInc }
+        }
+        Write-Host "Found Windows SDK $($sdkVer.Name) (kernel32.lib present); LIB/INCLUDE set for the build."
     }
 }
 
@@ -176,6 +214,8 @@ if (-not $SkipTools) {
     if (-not (Test-WebView2)) { Install-WebView2 }
     if (-not (Test-VcTools)) { Install-VcTools }
     if (-not (Test-VcTools)) { throw 'MSVC linker (link.exe) still not found after install. Open the Visual Studio Installer, repair/modify Build Tools with the C++ (VC++) workload, then re-run.' }
+    if (-not (Test-WindowsSdk)) { Install-VcTools }
+    if (-not (Test-WindowsSdk)) { throw 'Windows SDK libraries (kernel32.lib) still not found after install. Open the Visual Studio Installer, modify Build Tools and add the Windows 11 SDK component, then re-run.' }
     Write-Host 'All build prerequisites ready.'
 } else {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Rust (cargo) not found. Install it from https://rustup.rs/ then re-run this script.' }
