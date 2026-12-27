@@ -559,10 +559,10 @@ fn ini_upsert(lines: &mut Vec<String>, section: &str, key: &str, value: &str) {
 /// backup (settings.ini.crown-backup) is kept before the first write.
 /// Best-effort: failures never block a launch.
 fn apply_ini_settings(settings: &Settings) {
-    let mut writes: Vec<(&str, &str, &str)> = Vec::new();
+    let mut writes: Vec<(String, String, String)> = Vec::new();
     let mut put = |section: &'static str, key: &'static str, value: &String| {
         if !value.trim().is_empty() {
-            writes.push((section, key, value.trim()));
+            writes.push((section.to_string(), key.to_string(), value.trim().to_string()));
         }
     };
     put("picture", "upscaler_mode", &settings.ini_upscaler_mode);
@@ -644,28 +644,29 @@ fn apply_ini_settings(settings: &Settings) {
 /// Documented core env vars for the graphics dials (README env table /
 /// settings.ini overrides: "while set, the variable wins" on direct
 /// launches). Empty fields stay unset so core defaults apply.
+fn env_set(cmd: &mut Command, key: &str, value: &str) {
+    if !value.trim().is_empty() {
+        cmd.env(key, value.trim());
+    }
+}
+
 fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
-    let mut set = |key: &str, value: &str| {
-        if !value.trim().is_empty() {
-            cmd.env(key, value.trim());
-        }
-    };
-    set("LARP_UPSCALER", &settings.upscaler);
-    set("LARP_FRAME_GENERATION", &settings.frame_generation);
-    set("LARP_FRAME_GENERATOR", &settings.frame_generator);
-    set("LARP_TEXTURE_DETAIL", &settings.texture_detail);
-    set("LARP_SECONDARY_MIP_BIAS", &settings.texture_sharpness);
-    set("LARP_SHARPENING", &settings.sharpening);
-    set("LARP_DISPLAY_MODE", &settings.display_mode);
-    set("LARP_REFLEX", &settings.reflex);
-    set("LARP_VSYNC", &settings.vsync);
-    set("LARP_UPSCALER_SCALE", &settings.render_scale);
-    set("LARP_DRAW_SCALE", &settings.draw_scale);
-    set("LARP_TRAFFIC_DENSITY", &settings.traffic_density);
-    set("LARP_CROWD_DENSITY", &settings.crowd_density);
-    set("LARP_PERF_OVERLAY", &settings.perf_overlay);
-    set("LARP_PANEL_KEY", &settings.panel_key);
-    set("LARP_DLSS_PRESET", &settings.dlss_preset);
+    env_set(cmd, "LARP_UPSCALER", &settings.upscaler);
+    env_set(cmd, "LARP_FRAME_GENERATION", &settings.frame_generation);
+    env_set(cmd, "LARP_FRAME_GENERATOR", &settings.frame_generator);
+    env_set(cmd, "LARP_TEXTURE_DETAIL", &settings.texture_detail);
+    env_set(cmd, "LARP_SECONDARY_MIP_BIAS", &settings.texture_sharpness);
+    env_set(cmd, "LARP_SHARPENING", &settings.sharpening);
+    env_set(cmd, "LARP_DISPLAY_MODE", &settings.display_mode);
+    env_set(cmd, "LARP_REFLEX", &settings.reflex);
+    env_set(cmd, "LARP_VSYNC", &settings.vsync);
+    env_set(cmd, "LARP_UPSCALER_SCALE", &settings.render_scale);
+    env_set(cmd, "LARP_DRAW_SCALE", &settings.draw_scale);
+    env_set(cmd, "LARP_TRAFFIC_DENSITY", &settings.traffic_density);
+    env_set(cmd, "LARP_CROWD_DENSITY", &settings.crowd_density);
+    env_set(cmd, "LARP_PERF_OVERLAY", &settings.perf_overlay);
+    env_set(cmd, "LARP_PANEL_KEY", &settings.panel_key);
+    env_set(cmd, "LARP_DLSS_PRESET", &settings.dlss_preset);
     if settings.aniso == "off" {
         cmd.env("LARP_ANISO_16", "0");
     }
@@ -690,7 +691,7 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     if settings.async_compute {
         cmd.env("LARP_ASYNC_COMPUTE", "1");
     }
-    set("LARP_STREAM_SPEED_RULE", &settings.stream_speed);
+    env_set(cmd, "LARP_STREAM_SPEED_RULE", &settings.stream_speed);
     if settings.adaptive_mips {
         cmd.env("LARP_ADAPTIVE_MIP_LIMITS", "1");
     }
@@ -700,9 +701,9 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     // LARP rendering extras — all names/values verified against the
     // core binary and the README env table. Effects default ON in the
     // core, so unticked toggles send =0; opt-in helpers send =1.
-    set("LARP_RT", &settings.rt_mode);
-    set("LARP_COLOR_FILTER", &settings.color_filter);
-    set("LARP_DLSS_JITTER", &settings.dlss_jitter);
+    env_set(cmd, "LARP_RT", &settings.rt_mode);
+    env_set(cmd, "LARP_COLOR_FILTER", &settings.color_filter);
+    env_set(cmd, "LARP_DLSS_JITTER", &settings.dlss_jitter);
     if !settings.depth_of_field {
         cmd.env("LARP_DEPTH_OF_FIELD", "0");
     }
@@ -727,30 +728,30 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     if settings.first_person {
         cmd.env("LARP_FIRST_PERSON", "1");
     }
-    set("LARP_MENU_SCALE", &settings.menu_scale);
-    set("LARP_PANEL_SCALE", &settings.panel_scale);
-    set("LARP_PANEL_POSITION", &settings.panel_position);
-    set("LARP_OVERLAY_OPACITY", &settings.overlay_opacity);
-    set("LARP_HDR_PAPER_WHITE", &settings.hdr_paper_white);
-    set("LARP_FRAME_WARP_MAX_DEG", &settings.warp_reach);
+    env_set(cmd, "LARP_MENU_SCALE", &settings.menu_scale);
+    env_set(cmd, "LARP_PANEL_SCALE", &settings.panel_scale);
+    env_set(cmd, "LARP_PANEL_POSITION", &settings.panel_position);
+    env_set(cmd, "LARP_OVERLAY_OPACITY", &settings.overlay_opacity);
+    env_set(cmd, "LARP_HDR_PAPER_WHITE", &settings.hdr_paper_white);
+    env_set(cmd, "LARP_FRAME_WARP_MAX_DEG", &settings.warp_reach);
     if settings.frame_warp_with_fg {
         cmd.env("LARP_FRAME_WARP_WITH_FG", "1");
     }
-    set("LARP_SWAPCHAIN_BUFFERS", &settings.swapchain_buffers);
-    set("LARP_PRESENT_MAX_INFLIGHT", &settings.present_max_inflight);
+    env_set(cmd, "LARP_SWAPCHAIN_BUFFERS", &settings.swapchain_buffers);
+    env_set(cmd, "LARP_PRESENT_MAX_INFLIGHT", &settings.present_max_inflight);
     if settings.submit_ahead {
         cmd.env("LARP_SUBMIT_AHEAD", "1");
     }
     if settings.no_tearing {
         cmd.env("LARP_NO_TEARING", "1");
     }
-    set("LARP_REFLEX_CPU_SLEEP", &settings.reflex_cpu_sleep);
+    env_set(cmd, "LARP_REFLEX_CPU_SLEEP", &settings.reflex_cpu_sleep);
     if settings.reflex_with_xefg {
         cmd.env("LARP_REFLEX_WITH_XEFG", "1");
     }
-    set("LARP_SL_REFLEX_SLEEP", &settings.sl_reflex_sleep);
-    set("LARP_RR_PRESET", &settings.rr_preset);
-    set("LARP_RR_HOLD_FRAMES", &settings.rr_hold_frames);
+    env_set(cmd, "LARP_SL_REFLEX_SLEEP", &settings.sl_reflex_sleep);
+    env_set(cmd, "LARP_RR_PRESET", &settings.rr_preset);
+    env_set(cmd, "LARP_RR_HOLD_FRAMES", &settings.rr_hold_frames);
     if !settings.rr_specular_motion {
         cmd.env("LARP_RR_SPECULAR_MOTION", "0");
     }
@@ -760,23 +761,23 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     if settings.lazy_pipelines {
         cmd.env("LARP_LAZY_PIPELINES", "1");
     }
-    set("LARP_KEEP_GRAPHICS_PIPELINES", &settings.keep_graphics_pipelines);
-    set("LARP_IN_WORLD_PIPELINE_WORKERS", &settings.in_world_workers);
+    env_set(cmd, "LARP_KEEP_GRAPHICS_PIPELINES", &settings.keep_graphics_pipelines);
+    env_set(cmd, "LARP_IN_WORLD_PIPELINE_WORKERS", &settings.in_world_workers);
     if settings.hide_pipeline_banner {
         cmd.env("LARP_HIDE_PIPELINE_BANNER", "1");
     }
-    set("LARP_KEPT_MIPS_MB", &settings.kept_mips_mb);
-    set("LARP_DSTORAGE_CACHE_GB", &settings.dstorage_cache_gb);
-    set("LARP_CARD_HEAP_MB", &settings.card_heap_mb);
-    set("LARP_GEOMETRY_CHUNK_MB", &settings.geometry_chunk_mb);
-    set("LARP_HOST_RAM_FLOOR_MB", &settings.host_ram_floor_mb);
+    env_set(cmd, "LARP_KEPT_MIPS_MB", &settings.kept_mips_mb);
+    env_set(cmd, "LARP_DSTORAGE_CACHE_GB", &settings.dstorage_cache_gb);
+    env_set(cmd, "LARP_CARD_HEAP_MB", &settings.card_heap_mb);
+    env_set(cmd, "LARP_GEOMETRY_CHUNK_MB", &settings.geometry_chunk_mb);
+    env_set(cmd, "LARP_HOST_RAM_FLOOR_MB", &settings.host_ram_floor_mb);
     // Contributor leftovers + diagnostics: DILIH (filled levels, cull
     // first), GIMZZY (RT fast trace), plus core-documented guards.
-    set("LARP_THIN_PRIORITY", &settings.thin_priority);
-    set("LARP_PIPELINE_BANNER", &settings.pipeline_banner);
-    set("LARP_DLSS_KEEP_SR", &settings.dlss_keep_sr);
-    set("LARP_D3D12_BG_MODE", &settings.d3d12_bg_mode);
-    set("LARP_KEEP_MIN_FREE_MB", &settings.keep_min_free_mb);
+    env_set(cmd, "LARP_THIN_PRIORITY", &settings.thin_priority);
+    env_set(cmd, "LARP_PIPELINE_BANNER", &settings.pipeline_banner);
+    env_set(cmd, "LARP_DLSS_KEEP_SR", &settings.dlss_keep_sr);
+    env_set(cmd, "LARP_D3D12_BG_MODE", &settings.d3d12_bg_mode);
+    env_set(cmd, "LARP_KEEP_MIN_FREE_MB", &settings.keep_min_free_mb);
     if !settings.driver_cache_warm {
         cmd.env("LARP_DRIVER_CACHE_WARM", "0");
     }
@@ -1597,7 +1598,7 @@ fn system_info() -> SystemInfo {
         vram,
         driver,
         cpu_threads: std::thread::available_parallelism()
-            .map(|n| n.get())
+            .map(|n| n.get() as u32)
             .unwrap_or(0),
         os: os_info(),
     }
@@ -2122,7 +2123,8 @@ fn fg_status() -> FgStatus {
 /// the game is up. None when nothing is running or unavailable.
 #[tauri::command]
 fn running_vram(state: tauri::State<'_, AppState>) -> Option<u32> {
-    let pid = *state.child_pid.lock().unwrap_or_else(|e| e.into_inner())?;
+    let pid_guard = state.child_pid.lock().unwrap_or_else(|e| e.into_inner());
+    let pid = (*pid_guard)?;
     let mut cmd = Command::new("nvidia-smi");
     cmd.args([
         "--query-compute-apps=pid,used_gpu_memory",
