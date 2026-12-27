@@ -842,6 +842,210 @@ fn cache_sizes() -> Vec<CacheInfo> {
     out
 }
 
+#[derive(Serialize)]
+struct SystemInfo {
+    gpu: String,
+    vram: String,
+    driver: String,
+    cpu_threads: u32,
+    os: String,
+}
+
+fn gpu_info() -> (String, String, String) {
+    let mut cmd = Command::new("nvidia-smi");
+    cmd.args([
+        "--query-gpu=name,memory.total,driver_version",
+        "--format=csv,noheader,nounits",
+    ]);
+    hide_console(&mut cmd);
+    if let Ok(out) = cmd.output() {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(line) = text.lines().next() {
+                let parts: Vec<&str> = line.split(',').map(|p| p.trim()).collect();
+                if parts.len() >= 3 {
+                    let mib: f64 = parts[1].parse().unwrap_or(0.0);
+                    return (
+                        parts[0].to_string(),
+                        format!("{:.0} GB", mib / 1024.0),
+                        parts[2].to_string(),
+                    );
+                }
+            }
+        }
+    }
+    ("unknown".to_string(), "unknown".to_string(), "unknown".to_string())
+}
+
+#[cfg(windows)]
+fn os_info() -> String {
+    let mut cmd = Command::new("reg");
+    cmd.args([
+        "query",
+        r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        "/v",
+        "CurrentBuildNumber",
+    ]);
+    hide_console(&mut cmd);
+    if let Ok(out) = cmd.output() {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(tok) = text.split_whitespace().last() {
+                if tok.chars().all(|c| c.is_ascii_digit()) && !tok.is_empty() {
+                    return format!("Windows (build {tok})");
+                }
+            }
+        }
+    }
+    "Windows".to_string()
+}
+
+#[cfg(not(windows))]
+fn os_info() -> String {
+    std::env::consts::OS.to_string()
+}
+
+/// On-demand hardware snapshot for the checklist card (mirrors the old
+/// launcher's System page: GPU/VRAM/driver, CPU threads, OS). Spawns
+/// `nvidia-smi` only when the UI asks.
+#[tauri::command]
+fn system_info() -> SystemInfo {
+    let (gpu, vram, driver) = gpu_info();
+    SystemInfo {
+        gpu,
+        vram,
+        driver,
+        cpu_threads: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(0),
+        os: os_info(),
+    }
+}
+
+/// One-shot help text for bug reports, like the old launcher's
+/// "Copy diagnostics": personal paths are replaced before it leaves
+/// the machine.
+#[tauri::command]
+fn diagnostics() -> String {
+    let settings = load_settings();
+    let core = find_core(&settings.core_override);
+    let core_name = core
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "not found".to_string());
+    let game_name = {
+        let g = settings.game_path.trim().trim_matches('"');
+        if g.is_empty() {
+            "not set".to_string()
+        } else {
+            Path::new(g)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "set".to_string())
+        }
+    };
+    let core_dir = core
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let mut missing: Vec<String> = Vec::new();
+    for name in [
+        "dlss",
+        "dlss-int8",
+        "fsr",
+        "xess",
+        "mfg",
+        "streamline",
+        "D3D12",
+        "shader-replace",
+        "mods",
+    ] {
+        if !core_dir.join(name).is_dir() {
+            missing.push(name.to_string());
+        }
+    }
+    let sys = system_info();
+    let mut text = format!(
+        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
+        env!("CARGO_PKG_VERSION"),
+        core_name,
+        game_name,
+        settings.preset,
+        if settings.resolution.trim().is_empty() { "core default".to_string() } else { settings.resolution.trim().to_string() },
+        if settings.frame_rate.trim().is_empty() { "unlimited".to_string() } else { settings.frame_rate.trim().to_string() },
+        settings.frame_pacing,
+        sys.gpu,
+        sys.vram,
+        sys.driver,
+        sys.cpu_threads,
+        sys.os,
+        if missing.is_empty() { "none".to_string() } else { missing.join(", ") },
+    );
+    if let Ok(log) = fs::read_to_string(log_path()) {
+        let lines: Vec<&str> = log.lines().collect();
+        let tail = lines[lines.len().saturating_sub(25)..].join("\n");
+        if !tail.trim().is_empty() {
+            text.push_str("\n--- last log lines ---\n");
+            text.push_str(&tail);
+        }
+    }
+    let mut secrets: Vec<String> = vec![exe_dir().to_string_lossy().into_owned()];
+    if let Ok(cwd) = std::env::current_dir() {
+        secrets.push(cwd.to_string_lossy().into_owned());
+    }
+    for var in ["USERPROFILE", "HOME", "LOCALAPPDATA"] {
+        if let Ok(v) = std::env::var(var) {
+            if !v.trim().is_empty() {
+                secrets.push(v);
+            }
+        }
+    }
+    for secret in &secrets {
+        if !secret.is_empty() {
+            text = text.replace(secret, "<path>");
+        }
+    }
+    text
+}
+
+/// Opens the saves or mods folder (documented locations: beside-core
+/// `data/`/`mods/` in portable installs, else %LOCALAPPDATA%\larp\data;
+/// LARP_DATA_DIR / LARP_MODS_DIR overrides win).
+#[tauri::command]
+fn open_data_folder(kind: String) -> Result<String, String> {
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let dir = match kind.as_str() {
+        "mods" => match std::env::var("LARP_MODS_DIR") {
+            Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+            _ => core_dir.join("mods"),
+        },
+        _ => match std::env::var("LARP_DATA_DIR") {
+            Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+            _ => {
+                let beside = core_dir.join("data");
+                if beside.is_dir() {
+                    beside
+                } else {
+                    match std::env::var("LOCALAPPDATA") {
+                        Ok(local) if !local.trim().is_empty() => {
+                            Path::new(local.trim()).join("larp").join("data")
+                        }
+                        _ => beside,
+                    }
+                }
+            }
+        },
+    };
+    if !dir.exists() {
+        return Err(format!("Folder does not exist yet: {}", dir.display()));
+    }
+    open_folder(&dir)?;
+    Ok(format!("Opened {}", dir.display()))
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState {
@@ -869,7 +1073,10 @@ fn main() {
             open_game_folder,
             open_link,
             app_version,
-            clear_log
+            clear_log,
+            system_info,
+            diagnostics,
+            open_data_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

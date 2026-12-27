@@ -77,7 +77,11 @@ The footer links (repository, releases, issues) open this Crown
 repository in your browser via an allowlisted Rust command — the old
 VODKA social links are gone, and a contract test keeps them out.
 The log pane's Copy button puts the log on the clipboard for bug
-reports; Clear empties it.
+reports; Clear empties it. The checklist card also shows a
+hardware snapshot (GPU/VRAM/driver via `nvidia-smi`, CPU threads, OS),
+**Saves folder** / **Mods folder** shortcuts, a live profile summary
+line, large-cache advice, and **Copy diagnostics** (core/game basenames,
+hardware, missing runtimes, log tail — personal paths redacted).
 
 ## Status
 

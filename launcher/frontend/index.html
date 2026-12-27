@@ -22,7 +22,13 @@
           </span>
         </div>
         <div id="setupList" class="hint">checking…</div>
+        <div id="sysInfo" class="hint"></div>
         <div id="cacheInfo" class="hint"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="savesBtn" class="small">Saves folder</button>
+          <button id="modsBtn" class="small">Mods folder</button>
+          <button id="diagBtn" class="small" title="Copy a diagnostics report with personal paths removed">Copy diagnostics</button>
+        </div>
       </section>
 
       <section class="card" id="coreCard">
@@ -81,6 +87,7 @@
           Smooth frame pacing (on = steadier frames, slight input delay)
         </label>
         <div class="hint" id="presetHint"></div>
+        <div class="hint" id="profileSummary"></div>
         <div class="hint">
           Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
           VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays

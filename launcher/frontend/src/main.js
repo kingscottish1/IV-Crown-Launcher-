@@ -36,6 +36,16 @@ function applyPresetHint() {
   $("presetHint").textContent = hint ? hint.text : "";
 }
 
+function updateProfileSummary() {
+  const prof =
+    els.preset.value === "series-x" ? "Series X" :
+    els.preset.value === "custom" ? "Custom" : "Series S";
+  const res = els.resolution.value.trim() || "core default";
+  const fps = els.frameRate.value.trim() ? els.frameRate.value.trim() + " FPS cap" : "no cap";
+  $("profileSummary").textContent =
+    "Profile: " + prof + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off");
+}
+
 function collect() {
   return {
     game_path: els.gamePath.value.trim(),
@@ -94,11 +104,20 @@ async function refreshSetup() {
     $("setupList").textContent = "status check failed: " + e;
   }
   try {
+    const sys = await invoke("system_info");
+    $("sysInfo").textContent =
+      "GPU: " + sys.gpu + " · " + sys.vram + " · driver " + sys.driver + "\n" +
+      "CPU: " + sys.cpu_threads + " threads · OS: " + sys.os;
+  } catch (e) { /* hardware snapshot is advisory */ }
+  try {
     const caches = await invoke("cache_sizes");
     lastCaches = caches || [];
-    $("cacheInfo").textContent = (caches || [])
-      .map((c) => "Cache: " + formatBytes(c.bytes) + " — " + c.path)
-      .join("\n");
+    const total = (caches || []).reduce((a, c) => a + (c.bytes || 0), 0);
+    $("cacheInfo").textContent =
+      (caches || []).map((c) => "Cache: " + formatBytes(c.bytes) + " — " + c.path).join("\n") +
+      (total > 2 * 1024 * 1024 * 1024
+        ? "\nLarge shader cache — if first launches feel slow, Clear shader cache then Prepare shaders."
+        : "");
   } catch (e) { /* cache sizes are advisory only */ }
 }
 
@@ -150,8 +169,10 @@ async function init() {
     const hint = PRESET_HINTS[els.preset.value];
     if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
     applyPresetHint();
+    updateProfileSummary();
   });
   applyPresetHint();
+  updateProfileSummary();
   els.coreOverride.addEventListener("change", refreshCore);
   els.gamePath.addEventListener("change", save);
   els.coreOverride.addEventListener("change", save);
@@ -218,7 +239,7 @@ async function init() {
   $("refreshStatus").addEventListener("click", refreshSetup);
 
   ["preset", "resolution", "frameRate", "pacing"].forEach((id) =>
-    $(id).addEventListener("change", save)
+    $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
   $("pickGameBtn").addEventListener("click", async () => {
@@ -311,6 +332,23 @@ async function init() {
       setStatus(notes.join(" "));
     } catch (e) { setStatus("Clear failed: " + e); }
     refreshSetup();
+  });
+
+  $("savesBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "saves" })); }
+    catch (e) { setStatus("Open saves failed: " + e); }
+  });
+
+  $("modsBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "mods" })); }
+    catch (e) { setStatus("Open mods failed: " + e); }
+  });
+
+  $("diagBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(await invoke("diagnostics"));
+      setStatus("Diagnostics copied — personal paths removed, safe to paste in an issue.");
+    } catch (e) { setStatus("Diagnostics failed: " + e); }
   });
 
   $("openGameBtn").addEventListener("click", async () => {
