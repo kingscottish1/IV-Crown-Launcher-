@@ -69,6 +69,45 @@ struct Settings {
     stream_speed: String,
     adaptive_mips: bool,
     log_hitches: bool,
+    // LARP rendering extras (verified core env vars; empty = unset).
+    rt_mode: String,
+    color_filter: String,
+    dlss_jitter: String,
+    menu_scale: String,
+    panel_scale: String,
+    panel_position: String,
+    overlay_opacity: String,
+    hdr_paper_white: String,
+    warp_reach: String,
+    swapchain_buffers: String,
+    present_max_inflight: String,
+    reflex_cpu_sleep: String,
+    sl_reflex_sleep: String,
+    rr_preset: String,
+    rr_hold_frames: String,
+    keep_graphics_pipelines: String,
+    in_world_workers: String,
+    kept_mips_mb: String,
+    dstorage_cache_gb: String,
+    card_heap_mb: String,
+    geometry_chunk_mb: String,
+    host_ram_floor_mb: String,
+    depth_of_field: bool,
+    vignette: bool,
+    aim_vignette: bool,
+    dark_edges: bool,
+    heat_haze: bool,
+    rain_fix: bool,
+    rr_specular_motion: bool,
+    weather_fix: bool,
+    first_person: bool,
+    frame_warp_with_fg: bool,
+    submit_ahead: bool,
+    reflex_with_xefg: bool,
+    rr_in_order: bool,
+    no_tearing: bool,
+    lazy_pipelines: bool,
+    hide_pipeline_banner: bool,
 }
 
 impl Default for Settings {
@@ -110,6 +149,44 @@ impl Default for Settings {
             stream_speed: String::new(),
             adaptive_mips: false,
             log_hitches: false,
+            rt_mode: String::new(),
+            color_filter: String::new(),
+            dlss_jitter: String::new(),
+            menu_scale: String::new(),
+            panel_scale: String::new(),
+            panel_position: String::new(),
+            overlay_opacity: String::new(),
+            hdr_paper_white: String::new(),
+            warp_reach: String::new(),
+            swapchain_buffers: String::new(),
+            present_max_inflight: String::new(),
+            reflex_cpu_sleep: String::new(),
+            sl_reflex_sleep: String::new(),
+            rr_preset: String::new(),
+            rr_hold_frames: String::new(),
+            keep_graphics_pipelines: String::new(),
+            in_world_workers: String::new(),
+            kept_mips_mb: String::new(),
+            dstorage_cache_gb: String::new(),
+            card_heap_mb: String::new(),
+            geometry_chunk_mb: String::new(),
+            host_ram_floor_mb: String::new(),
+            depth_of_field: true,
+            vignette: true,
+            aim_vignette: true,
+            dark_edges: true,
+            heat_haze: true,
+            rain_fix: true,
+            rr_specular_motion: true,
+            weather_fix: false,
+            first_person: false,
+            frame_warp_with_fg: false,
+            submit_ahead: false,
+            reflex_with_xefg: false,
+            rr_in_order: false,
+            no_tearing: false,
+            lazy_pipelines: false,
+            hide_pipeline_banner: false,
         }
     }
 }
@@ -332,6 +409,79 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     if settings.log_hitches {
         cmd.env("LARP_HITCH_MS", "50");
     }
+    // LARP rendering extras — all names/values verified against the
+    // core binary and the README env table. Effects default ON in the
+    // core, so unticked toggles send =0; opt-in helpers send =1.
+    set("LARP_RT", &settings.rt_mode);
+    set("LARP_COLOR_FILTER", &settings.color_filter);
+    set("LARP_DLSS_JITTER", &settings.dlss_jitter);
+    if !settings.depth_of_field {
+        cmd.env("LARP_DEPTH_OF_FIELD", "0");
+    }
+    if !settings.vignette {
+        cmd.env("LARP_VIGNETTE", "0");
+    }
+    if !settings.aim_vignette {
+        cmd.env("LARP_AIM_VIGNETTE", "0");
+    }
+    if !settings.dark_edges {
+        cmd.env("LARP_DARK_EDGES", "0");
+    }
+    if !settings.heat_haze {
+        cmd.env("LARP_HEAT_HAZE", "0");
+    }
+    if !settings.rain_fix {
+        cmd.env("LARP_RAIN_FIX", "0");
+    }
+    if settings.weather_fix {
+        cmd.env("LARP_WEATHER_FIX", "1");
+    }
+    if settings.first_person {
+        cmd.env("LARP_FIRST_PERSON", "1");
+    }
+    set("LARP_MENU_SCALE", &settings.menu_scale);
+    set("LARP_PANEL_SCALE", &settings.panel_scale);
+    set("LARP_PANEL_POSITION", &settings.panel_position);
+    set("LARP_OVERLAY_OPACITY", &settings.overlay_opacity);
+    set("LARP_HDR_PAPER_WHITE", &settings.hdr_paper_white);
+    set("LARP_FRAME_WARP_MAX_DEG", &settings.warp_reach);
+    if settings.frame_warp_with_fg {
+        cmd.env("LARP_FRAME_WARP_WITH_FG", "1");
+    }
+    set("LARP_SWAPCHAIN_BUFFERS", &settings.swapchain_buffers);
+    set("LARP_PRESENT_MAX_INFLIGHT", &settings.present_max_inflight);
+    if settings.submit_ahead {
+        cmd.env("LARP_SUBMIT_AHEAD", "1");
+    }
+    if settings.no_tearing {
+        cmd.env("LARP_NO_TEARING", "1");
+    }
+    set("LARP_REFLEX_CPU_SLEEP", &settings.reflex_cpu_sleep);
+    if settings.reflex_with_xefg {
+        cmd.env("LARP_REFLEX_WITH_XEFG", "1");
+    }
+    set("LARP_SL_REFLEX_SLEEP", &settings.sl_reflex_sleep);
+    set("LARP_RR_PRESET", &settings.rr_preset);
+    set("LARP_RR_HOLD_FRAMES", &settings.rr_hold_frames);
+    if !settings.rr_specular_motion {
+        cmd.env("LARP_RR_SPECULAR_MOTION", "0");
+    }
+    if settings.rr_in_order {
+        cmd.env("LARP_RR_IN_ORDER", "0");
+    }
+    if settings.lazy_pipelines {
+        cmd.env("LARP_LAZY_PIPELINES", "1");
+    }
+    set("LARP_KEEP_GRAPHICS_PIPELINES", &settings.keep_graphics_pipelines);
+    set("LARP_IN_WORLD_PIPELINE_WORKERS", &settings.in_world_workers);
+    if settings.hide_pipeline_banner {
+        cmd.env("LARP_HIDE_PIPELINE_BANNER", "1");
+    }
+    set("LARP_KEPT_MIPS_MB", &settings.kept_mips_mb);
+    set("LARP_DSTORAGE_CACHE_GB", &settings.dstorage_cache_gb);
+    set("LARP_CARD_HEAP_MB", &settings.card_heap_mb);
+    set("LARP_GEOMETRY_CHUNK_MB", &settings.geometry_chunk_mb);
+    set("LARP_HOST_RAM_FLOOR_MB", &settings.host_ram_floor_mb);
 }
 
 #[cfg(windows)]

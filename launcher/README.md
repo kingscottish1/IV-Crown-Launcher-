@@ -127,6 +127,21 @@ nvidia-smi while the game runs. Smooth/Ultra presets and the
 Balanced/Quality quick profiles preset FG to DLSS 2x (still
 yours to switch off).
 
+**LARP rendering extras:** a full card of core-verified dials
+mined from the core binary + README env table — ray tracing
+on/off, colour filter, DLSS jitter, the five experimental
+effects (depth of field, vignette, aim vignette, dark edges,
+heat haze; untick = `=0`), rain/weather fixes, first-person
+at launch, F10 menu/overlay scale-position-opacity, HDR HUD
+brightness, Frame Warp reach + warp-with-FG, swapchain buffers
+and present-in-flight limits, submit-ahead, Reflex CPU/Streamline
+sleep modes, RR preset/hold-frames/specular-motion/in-order,
+no-tearing, lazy/kept pipelines, pipeline workers, texture-mip
+and DirectStorage cache budgets, upload/geometry chunk sizes,
+and a host-RAM floor guard for single-stick systems. Ini-only
+dials (upscaler mode, gamma, TAA, motion blur, warp on/off,
+first-person FOV) stay in F10/settings.ini as documented.
+
 **Logo:** one mark everywhere — a glowing neon-red crown
 over huge bold neon-blue VI letters on a pure black tile
 (`launcher/assets/crown-logo.png`).
