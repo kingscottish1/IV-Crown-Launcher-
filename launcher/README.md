@@ -73,9 +73,10 @@ Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.
 "Repair runtimes" runs `scripts/get-runtimes.ps1` (SHA-256 +
 Authenticode verified) when found next to the launcher.
-The footer links (repository, releases, issues) open this Crown
-repository in your browser via an allowlisted Rust command — the old
-VODKA social links are gone, and a contract test keeps them out.
+The footer links (repository, releases, issues, and the creator's
+GitHub/TikTok/Facebook) open in your browser via an allowlisted Rust
+command — only those exact links are permitted, the old VODKA social
+links stay gone, and a contract test keeps it that way.
 The log pane's Copy button puts the log on the clipboard for bug
 reports; Clear empties it. The checklist card also shows a
 hardware snapshot (GPU/VRAM/driver via `nvidia-smi`, CPU threads, OS),
@@ -87,7 +88,10 @@ Low-PC kit: **Potato** (720p/30) and **Low RAM** (1080p/30) presets,
 a disable-mods toggle (`LARP_NO_MODS=1`), a free-RAM readout with a
 pre-launch low-memory warning (second click starts anyway), and a
 **What's using RAM?** list so you can close heavy apps before
-playing. The header/footer credit kingscottishdev / kingscottis1Lives.
+playing. The preset ladder spans Potato (720p/30) all the way to
+Ultra (1440p/120, Series X) for good PCs, plus an opt-in High-priority
+anti-stutter toggle. The header/footer credit kingscottishdev /
+kingscottis1Lives, with GitHub/TikTok/Facebook buttons.
 
 ## Status
 

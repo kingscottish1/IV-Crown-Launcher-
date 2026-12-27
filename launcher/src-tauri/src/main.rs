@@ -34,6 +34,8 @@ struct Settings {
     frame_pacing: bool,
     /// LARP_NO_MODS=1: run without mods (less RAM/VRAM on weak PCs).
     no_mods: bool,
+    /// Opt-in: raise the core process priority after launch (anti-stutter).
+    high_priority: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             frame_rate: "60".to_string(),
             frame_pacing: true,
             no_mods: false,
+            high_priority: false,
         }
     }
 }
@@ -212,6 +215,23 @@ fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
     Ok(pid)
 }
 
+#[cfg(windows)]
+fn set_high_priority(pid: u32) {
+    // Best-effort anti-stutter nudge: raise the core's priority class.
+    // Failures are ignored — the game still runs either way.
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-Command",
+        &format!("(Get-Process -Id {pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'"),
+    ]);
+    hide_console(&mut cmd);
+    let _ = cmd.status();
+}
+
+#[cfg(not(windows))]
+fn set_high_priority(_pid: u32) {}
+
 #[tauri::command]
 fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
     let core = find_core(&settings.core_override).ok_or(
@@ -225,10 +245,10 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
     cmd.arg("run").arg(&game_file).arg("--execute");
     match settings.preset.as_str() {
         // The 3060 low-VRAM preset rides on the Series S console profile.
-        "3060-low-vram" | "series-s" | "potato" | "low-ram" => {
+        "3060-low-vram" | "series-s" | "potato" | "low-ram" | "smooth" => {
             cmd.arg("--console").arg("series-s");
         }
-        "series-x" => {
+        "series-x" | "ultra" => {
             cmd.arg("--console").arg("series-x");
         }
         _ => {}
@@ -239,6 +259,9 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
     }
 
     let pid = spawn_to_log(&mut cmd, &state)?;
+    if settings.high_priority {
+        set_high_priority(pid);
+    }
     Ok(format!(
         "Launched core pid {pid} ({}) — output: {}",
         core.display(),
@@ -472,18 +495,25 @@ fn open_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-const CROWN_REPO: &str = "https://github.com/kingscottish1/Crown-Vodka-main";
+const ALLOWED_LINK_PREFIXES: &[&str] = &[
+    "https://github.com/kingscottish1/Crown-Vodka-main",
+    "https://github.com/kingscottish1",
+    "https://www.tiktok.com/@kingscottis1Lives",
+    "https://www.facebook.com/kingscottis1Lives",
+];
 
-/// Opens a Crown repository link in the default browser. Allowlisted to
-/// this repository only — the launcher never opens arbitrary URLs and
-/// carries none of the old VODKA social links.
+/// Opens a footer link in the default browser. Allowlisted to the Crown
+/// repository and the creator's own GitHub/TikTok/Facebook only — the
+/// launcher never opens arbitrary URLs and carries none of the old
+/// VODKA social links.
 #[tauri::command]
 fn open_link(url: String) -> Result<String, String> {
     let url = url.trim();
-    if url != CROWN_REPO
-        && !url.starts_with("https://github.com/kingscottish1/Crown-Vodka-main/")
-    {
-        return Err("Only Crown repository links can be opened from the launcher.".into());
+    let allowed = ALLOWED_LINK_PREFIXES.iter().any(|prefix| {
+        url == *prefix || url.starts_with(&format!("{prefix}/"))
+    });
+    if !allowed {
+        return Err("Only Crown repository and creator links can be opened from the launcher.".into());
     }
     open_url(url)?;
     Ok(format!("Opened {url}"))
@@ -973,7 +1003,7 @@ fn diagnostics() -> String {
     }
     let sys = system_info();
     let mut text = format!(
-        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {} no_mods: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
+        "Crown launcher {}\ncore: {}\ngame: {}\npreset: {} resolution: {} fps: {} pacing: {} no_mods: {} priority_high: {}\ngpu: {} ({}) driver {}\ncpu threads: {} os: {}\nmissing runtime folders: {}\n",
         env!("CARGO_PKG_VERSION"),
         core_name,
         game_name,
@@ -982,6 +1012,7 @@ fn diagnostics() -> String {
         if settings.frame_rate.trim().is_empty() { "unlimited".to_string() } else { settings.frame_rate.trim().to_string() },
         settings.frame_pacing,
         settings.no_mods,
+        settings.high_priority,
         sys.gpu,
         sys.vram,
         sys.driver,

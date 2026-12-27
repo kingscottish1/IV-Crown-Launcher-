@@ -7,7 +7,7 @@ const els = {
   coreStatus: $("coreStatus"), corePath: $("corePath"),
   gamePath: $("gamePath"), coreOverride: $("coreOverride"),
   preset: $("preset"), resolution: $("resolution"), frameRate: $("frameRate"),
-  pacing: $("pacing"), noMods: $("noMods"), statusLine: $("statusLine"),
+  pacing: $("pacing"), noMods: $("noMods"), highPriority: $("highPriority"), statusLine: $("statusLine"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
 };
@@ -33,6 +33,14 @@ const PRESET_HINTS = {
     resolution: "", frameRate: "",
     text: "Series X profile: highest load. Watch VRAM in the F9 overlay on the 3060; drop back if you see hitching.",
   },
+  smooth: {
+    resolution: "1920x1080", frameRate: "120",
+    text: "Good PCs: Series S at 1080p with a 120 FPS cap. On the 12 GB 3060, DLSS frame generation (F10 in-game) can push FPS higher still — watch VRAM in the overlay.",
+  },
+  ultra: {
+    resolution: "2560x1440", frameRate: "120",
+    text: "Beast tuning: Series X profile at 1440p / 120 FPS for strong GPUs. If it stutters, drop to Smooth, keep frame pacing on, and Prepare shaders once.",
+  },
   custom: {
     resolution: "", frameRate: "",
     text: "No console profile is passed to the core. Resolution/FPS fields still apply when filled in.",
@@ -46,7 +54,7 @@ function applyPresetHint() {
 
 function updateProfileSummary() {
   const prof =
-    els.preset.value === "series-x" ? "Series X" :
+    els.preset.value === "series-x" || els.preset.value === "ultra" ? "Series X" :
     els.preset.value === "custom" ? "Custom" : "Series S";
   const res = els.resolution.value.trim() || "core default";
   const fps = els.frameRate.value.trim() ? els.frameRate.value.trim() + " FPS cap" : "no cap";
@@ -63,6 +71,7 @@ function collect() {
     frame_rate: els.frameRate.value.trim(),
     frame_pacing: els.pacing.checked,
     no_mods: els.noMods.checked,
+    high_priority: els.highPriority.checked,
   };
 }
 
@@ -74,6 +83,7 @@ function apply(settings) {
   els.frameRate.value = settings.frame_rate || "";
   els.pacing.checked = settings.frame_pacing !== false;
   els.noMods.checked = settings.no_mods === true;
+  els.highPriority.checked = settings.high_priority === true;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -272,7 +282,7 @@ async function init() {
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

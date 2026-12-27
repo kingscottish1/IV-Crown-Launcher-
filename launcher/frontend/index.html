@@ -74,6 +74,8 @@
               <option value="potato">Potato PC · ultra low (720p / 30 FPS)</option>
               <option value="series-s">Series S profile</option>
               <option value="series-x">Series X profile</option>
+              <option value="smooth">Smooth high FPS · good PCs (1080p / 120 FPS)</option>
+              <option value="ultra">Ultra · beast tuning (1440p / 120 FPS)</option>
               <option value="custom">Custom (no console profile)</option>
             </select>
           </div>
@@ -93,6 +95,10 @@
         <label class="check">
           <input id="noMods" type="checkbox" />
           Disable mods (pure base game — less RAM/VRAM, for weak PCs)
+        </label>
+        <label class="check">
+          <input id="highPriority" type="checkbox" />
+          Game priority High (opt-in anti-stutter — steadier frames, uses more CPU priority)
         </label>
         <div class="hint" id="presetHint"></div>
         <div class="hint" id="profileSummary"></div>
@@ -137,6 +143,7 @@
           <li>Saves live in <code>%LOCALAPPDATA%\larp\data</code> (or a <code>data</code> folder beside the core in portable installs). Back them up before switching builds.</li>
           <li>After GPU/driver changes, stale caches hitch: use <strong>Clear shader cache</strong>, then Prepare shaders again.</li>
           <li>One RAM stick? Hit <strong>What's using RAM?</strong> on the checklist, close the big ones (browsers especially), then use the Potato (720p/30) or Low RAM (1080p/30) preset with mods off — far smoother than 1080p/60 on a single stick.</li>
+          <li>Good PC and want speed? Smooth (1080p/120) or Ultra (1440p/120) with frame pacing on and shaders prepared — that's the no-stutter, high-FPS combo. The High-priority toggle is there if frames still spike.</li>
         </ul>
       </details>
 
@@ -145,6 +152,9 @@
           <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main">GitHub repository</button>
           <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main/releases">Releases</button>
           <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main/issues">Report an issue</button>
+          <button type="button" class="small" data-open-url="https://github.com/kingscottish1">GitHub</button>
+          <button type="button" class="small" data-open-url="https://www.tiktok.com/@kingscottis1Lives">TikTok</button>
+          <button type="button" class="small" data-open-url="https://www.facebook.com/kingscottis1Lives">Facebook</button>
         </div>
         Crown continues the abandoned VODKA fork of larp. Get Crown only from
         this repository's Releases — always verify SHA256SUMS.txt.

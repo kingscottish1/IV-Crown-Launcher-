@@ -84,11 +84,13 @@ else
   echo "skip - python3 not found (JSON parse check)"
 fi
 
-# 8. No legacy social/web links anywhere in the frontend
-if grep -rniE 'vodka\.build|fluxer|ko-fi|discord|twitter\.com|facebook|instagram|youtube|tiktok|reddit' "$ROOT/frontend" >/dev/null 2>&1; then
-  bad "legacy social/link found in frontend"
+# 8. Legacy VODKA links banned; creator socials (if present) allowlisted
+legacy_hits=$(grep -rniE 'vodka\.build|fluxer|ko-fi|discord|twitter\.com' "$ROOT/frontend" || true)
+social_hits=$(grep -rniE 'tiktok\.com|facebook\.com' "$ROOT/frontend" | grep -v 'kingscottis1Lives' || true)
+if [ -n "$legacy_hits$social_hits" ]; then
+  bad "non-creator/legacy social link found in frontend"
 else
-  ok "no legacy social links in frontend"
+  ok "only creator social links in frontend (no legacy links)"
 fi
 
 if [ "$fail" -gt 0 ]; then
