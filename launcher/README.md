@@ -107,7 +107,7 @@ pre-launch low-memory warning (second click starts anyway), and a
 playing. The preset ladder spans Potato (720p/30) all the way to
 Ultra (1440p/120, Series X) for good PCs, plus an opt-in High-priority
 anti-stutter toggle. The header/footer credit kingscottishdev /
-kingscottis1Lives, with GitHub/TikTok/Facebook buttons.
+kingscottish1live (TikTok) / KingScottishWully (Facebook), with GitHub/TikTok/Facebook buttons.
 
 **Graphics card (everything tweakable):** quick profiles (Max FPS /
 Performance / Balanced / Quality / Custom) plus named profiles you

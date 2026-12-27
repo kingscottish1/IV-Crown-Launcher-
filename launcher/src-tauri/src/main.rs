@@ -1242,8 +1242,9 @@ fn open_url(url: &str) -> Result<(), String> {
 const ALLOWED_LINK_PREFIXES: &[&str] = &[
     "https://github.com/kingscottish1/Crown-Vodka-main",
     "https://github.com/kingscottish1",
-    "https://www.tiktok.com/@kingscottis1Lives",
-    "https://www.facebook.com/kingscottish1",
+    "https://www.tiktok.com/@kingscottish1live",
+    "https://www.facebook.com/KingScottishWully",
+    "https://facebook.com/KingScottishWully",
 ];
 
 /// Opens a footer link in the default browser. Allowlisted to the Crown
@@ -2176,6 +2177,99 @@ fn saves_status(settings: Settings) -> SavesStatus {
     }
 }
 
+fn log_tail_text(text: &str, max_chars: usize) -> String {
+    let total = text.chars().count();
+    if total <= max_chars {
+        return text.to_string();
+    }
+    text.chars().skip(total - max_chars).collect()
+}
+
+fn push_json_section<T: Serialize>(out: &mut String, title: &str, value: &T) {
+    out.push_str(&format!("\n-- {title} --\n"));
+    match serde_json::to_string_pretty(value) {
+        Ok(s) => {
+            out.push_str(&s);
+            out.push('\n');
+        }
+        Err(e) => out.push_str(&format!("(could not serialize: {e})\n")),
+    }
+}
+
+/// One pasteable report for support: system, setup, saves, caches,
+/// settings and the last run's log in a single string the user can
+/// paste into the Crown chat, so improvements can be based on what
+/// actually happens on their PC. Nothing here is secret — settings
+/// hold only launcher dials and paths.
+#[tauri::command]
+fn everything_log(settings: Settings) -> String {
+    let mut out = String::new();
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    out.push_str("== Crown everything log ==\n");
+    out.push_str(&format!(
+        "launcher version: {}\nunix time: {}\n",
+        env!("CARGO_PKG_VERSION"),
+        now_secs
+    ));
+    let core_override = settings.core_override.clone();
+    let core = find_core(&core_override);
+    let core_dir = core
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    out.push_str(&format!(
+        "\n-- folders --\nlauncher exe dir: {}\ncore: {}\ncore data (documented default): {}\neffective data (saves/settings): {}\n",
+        exe_dir().display(),
+        core.as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "(not found)".to_string()),
+        core_data_dir().display(),
+        effective_data_dir(&settings).display()
+    ));
+    for key in ["LARP_DATA_DIR", "LARP_CACHE_DIR", "LARP_MODS_DIR"] {
+        let v = std::env::var(key).unwrap_or_default();
+        out.push_str(&format!(
+            "env {key}: {}\n",
+            if v.trim().is_empty() { "(unset)" } else { v.trim() }
+        ));
+    }
+    push_json_section(&mut out, "system", &system_info());
+    push_json_section(&mut out, "setup status", &setup_status(core_override.clone()));
+    out.push_str("\n-- check setup --\n");
+    out.push_str(&check_setup(core_override.clone()));
+    out.push('\n');
+    push_json_section(&mut out, "saves", &saves_status(settings.clone()));
+    push_json_section(&mut out, "caches", &cache_sizes());
+    push_json_section(&mut out, "ram", &ram_info());
+    push_json_section(&mut out, "frame generation", &fg_status());
+    out.push_str("\n-- core config --\n");
+    match core_config(core_override) {
+        Ok(s) => out.push_str(&s),
+        Err(e) => out.push_str(&format!("(core config failed: {e})\n")),
+    }
+    out.push_str("\n-- diagnostics --\n");
+    out.push_str(&diagnostics());
+    out.push('\n');
+    push_json_section(&mut out, "settings (all dials)", &settings);
+    out.push_str("\n-- crown-last-run.log (tail) --\n");
+    match fs::read_to_string(log_path()) {
+        Ok(text) => out.push_str(&log_tail_text(&text, 12000)),
+        Err(_) => out.push_str("(no log yet)\n"),
+    }
+    for name in ["vodka.log", "larp.log", "core.log"] {
+        let p = core_dir.join(name);
+        if let Ok(text) = fs::read_to_string(&p) {
+            out.push_str(&format!("\n-- {} (tail) --\n", p.display()));
+            out.push_str(&log_tail_text(&text, 8000));
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// Opens the saves or mods folder (documented locations: beside-core
 /// `data/`/`mods/` in portable installs, else %LOCALAPPDATA%\larp\data;
 /// LARP_DATA_DIR / LARP_MODS_DIR overrides win).
@@ -2562,7 +2656,8 @@ fn main() {
             quit_app,
             places_status,
             install_crown_places,
-            saves_status
+            saves_status,
+            everything_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

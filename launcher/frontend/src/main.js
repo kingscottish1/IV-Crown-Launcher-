@@ -136,6 +136,7 @@ const els = {
   modsOpenBtn: $("modsOpenBtn"),
   rainToggle2: $("rainToggle2"),
   logOut: $("logOut"), configOut: $("configOut"),
+  everythingLogOut: $("everythingLogOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
 
@@ -1437,6 +1438,23 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     catch (e) { setStatus("Open game folder failed: " + e); }
   });
 
+  $("everythingLogBtn").addEventListener("click", async () => {
+    try {
+      const text = await invoke("everything_log", { settings: collect() });
+      els.everythingLogOut.value = text;
+      els.everythingLogOut.hidden = false;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch (e) {}
+      setStatus(copied
+        ? "Everything log copied — paste it into the Crown chat and I'll know what to improve next."
+        : "Everything log shown below — select all, copy, and paste it into the Crown chat.");
+    } catch (e) {
+      setStatus("Everything log failed: " + e);
+    }
+  });
   $("copyLogBtn").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(els.logOut.textContent || "");
