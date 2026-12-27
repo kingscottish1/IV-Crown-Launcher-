@@ -14,6 +14,9 @@
 //   enable it — enable it in-game (F10) only with VRAM headroom.
 
 use serde::{Deserialize, Serialize};
+use tauri::tray::{TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -349,7 +352,11 @@ fn set_high_priority(pid: u32) {
 fn set_high_priority(_pid: u32) {}
 
 #[tauri::command]
-fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<String, String> {
+fn launch(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    settings: Settings,
+) -> Result<String, String> {
     let core = find_core(&settings.core_override).ok_or(
         "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
          beside this launcher — or set a core override.",
@@ -379,6 +386,9 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
     if settings.high_priority {
         set_high_priority(pid);
     }
+    // F10 while the game runs belongs to the game's own settings menu;
+    // the tray icon brings Crown forward mid-game instead.
+    let _ = app.global_shortcut().unregister("F10");
     Ok(format!(
         "Launched core pid {pid} ({}) — output: {}",
         core.display(),
@@ -447,13 +457,20 @@ fn pid_alive(pid: u32) -> bool {
 }
 
 #[tauri::command]
-fn is_running(state: tauri::State<'_, AppState>) -> bool {
+fn is_running(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> bool {
     let pid = *state.child_pid.lock().unwrap_or_else(|e| e.into_inner());
-    pid.map(pid_alive).unwrap_or(false)
+    match pid {
+        Some(p) if pid_alive(p) => true,
+        Some(_) => {
+            *state.child_pid.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            let _ = app.global_shortcut().register("F10");
+            false
+        }
+        None => false,
+    }
 }
 
-#[tauri::command]
-fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
+fn stop_child(state: &AppState) -> Result<String, String> {
     let pid = {
         state
             .child_pid
@@ -466,6 +483,21 @@ fn stop_app(state: tauri::State<'_, AppState>) -> Result<String, String> {
         Ok(()) => Ok(format!("Stopped pid {pid}.")),
         Err(_) => Ok(format!("Pid {pid} had already exited.")),
     }
+}
+
+#[tauri::command]
+fn stop_app(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<String, String> {
+    let result = stop_child(&state);
+    let _ = app.global_shortcut().register("F10");
+    result
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -1457,8 +1489,72 @@ fn running_vram(state: tauri::State<'_, AppState>) -> Option<u32> {
     None
 }
 
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn toggle_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        toggle_main_window(app);
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let _ = app.global_shortcut().register("F10");
+            use tauri::menu::{Menu, MenuItem};
+            let show = MenuItem::with_id(app, "show", "Show Crown (F10)", true, None::<&str>)?;
+            let stop = MenuItem::with_id(app, "stop", "Stop game", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Crown launcher", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &stop, &quit])?;
+            let mut tray_builder = TrayIconBuilder::new()
+                .tooltip("Crown launcher")
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => show_main_window(app),
+                    "stop" => {
+                        let state = app.state::<AppState>();
+                        let _ = stop_child(&state);
+                        let _ = app.global_shortcut().register("F10");
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { .. } = event {
+                        toggle_main_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder.build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .manage(AppState {
             child_pid: Mutex::new(None),
         })
@@ -1495,7 +1591,8 @@ fn main() {
             load_profile,
             delete_profile,
             fg_status,
-            running_vram
+            running_vram,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

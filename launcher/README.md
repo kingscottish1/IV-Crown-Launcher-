@@ -127,6 +127,17 @@ nvidia-smi while the game runs. Smooth/Ultra presets and the
 Balanced/Quality quick profiles preset FG to DLSS 2x (still
 yours to switch off).
 
+**Lite in the background:** closing the window hides Crown to the
+system tray instead of quitting (idle Rust shell, no workers).
+F10 (global shortcut) or a tray-icon click brings the window back;
+the tray menu offers Show / Stop game / Quit, and the UI has a
+Quit button for a full exit. While the core is running F10 is
+unregistered so the in-game F10 settings menu keeps working —
+bring Crown forward mid-game via the tray icon; F10 re-arms when
+the game stops or Crown regains focus. The core is a separate
+process, so hiding or even quitting the launcher never kills a
+running game by itself (use Stop).
+
 ## Status
 
 **1.0.0 production hardening.** Hardened for release: tightened CSP,

@@ -20,7 +20,7 @@ const els = {
   streamSel: $("streamSel"), adaptiveToggle: $("adaptiveToggle"),
   hitchToggle: $("hitchToggle"), prepareModeSel: $("prepareModeSel"),
   logOut: $("logOut"), configOut: $("configOut"),
-  launchBtn: $("launchBtn"), stopBtn: $("stopBtn"),
+  launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
 
 const PRESET_HINTS = {
@@ -84,6 +84,7 @@ function updateProfileSummary() {
 }
 
 const HELP_TEXT = {
+  quitBtn: "Quit Crown completely, including the tray icon. Closing the window with X only hides Crown to the tray (near-zero background cost); F10 or the tray icon brings it back.",
   streamSel: "Texture streaming upgrades (LARP_STREAM_SPEED_RULE): Soft lets textures upgrade detail faster when memory and the loading queue have room; Off removes the limit for the fastest streaming but can spike RAM/VRAM. Title default is safest on a single stick.",
   adaptiveToggle: "Adaptive texture limits (experimental): after two slow frames, allows up to four times as many texture requests per frame to catch up. Backs off automatically under RAM/VRAM pressure.",
   hitchToggle: "Log long frames (50 ms and up) into the run log so you can see what causes stutter. Turn off once diagnosed — it adds log lines.",
@@ -466,6 +467,7 @@ async function init() {
   els.gamePath.addEventListener("change", save);
   els.coreOverride.addEventListener("change", save);
 
+  window.addEventListener("focus", () => { refreshCore(); refreshLog(); });
   let launchArmed = false;
   let logTimer = null;
   const startLogTimer = () => {
@@ -693,6 +695,10 @@ async function init() {
       setStatus(await invoke("delete_profile", { name }));
       await refreshProfiles();
     } catch (e) { setStatus("Delete profile failed: " + e); }
+  });
+
+  els.quitBtn.addEventListener("click", async () => {
+    try { await invoke("quit_app"); } catch (e) { setStatus("Quit failed: " + e); }
   });
 
   $("savesBtn").addEventListener("click", async () => {
