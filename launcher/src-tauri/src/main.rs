@@ -349,7 +349,7 @@ fn launch(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Strin
         "3060-low-vram" | "series-s" | "potato" | "low-ram" | "smooth" => {
             cmd.arg("--console").arg("series-s");
         }
-        "series-x" | "ultra" => {
+        "series-x" | "ultra" | "ps5pro" => {
             cmd.arg("--console").arg("series-x");
         }
         _ => {}

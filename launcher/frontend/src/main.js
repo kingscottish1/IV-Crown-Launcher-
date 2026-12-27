@@ -50,6 +50,13 @@ const PRESET_HINTS = {
     resolution: "2560x1440", frameRate: "120",
     text: "Beast tuning: Series X profile at 1440p / 120 FPS for strong GPUs. If it stutters, drop to Smooth, keep frame pacing on, and Prepare shaders once.",
   },
+  ps5pro: {
+    resolution: "", frameRate: "",
+    text: "PS5 Pro look: Series X profile with every dial maxed — full textures, 150% draw distance and densities, ray reflections on. Built to look exactly like a PS5 Pro picture; expect stutter on a 3060. Drop to Ultra or Smooth for playable FPS.",
+    upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "1.0",
+    draw_scale: "150", traffic_density: "150", crowd_density: "150",
+    reflex: "boost", ray_reconstruction: true, raw_reflections: true, full_reflections: true,
+  },
   custom: {
     resolution: "", frameRate: "",
     text: "No console profile is passed to the core. Resolution/FPS fields still apply when filled in.",
@@ -63,6 +70,7 @@ function applyPresetHint() {
 
 function updateProfileSummary() {
   const prof =
+    els.preset.value === "ps5pro" ? "PS5 Pro look (Series X)" :
     els.preset.value === "series-x" || els.preset.value === "ultra" ? "Series X" :
     els.preset.value === "custom" ? "Custom" : "Series S";
   const res = els.resolution.value.trim() || "core default";
@@ -72,7 +80,7 @@ function updateProfileSummary() {
 }
 
 const HELP_TEXT = {
-  preset: "Console quality profile passed to the core. Series S is lighter, Series X is heavier. Custom passes nothing (core default). Affects FPS a lot.",
+  preset: "Console quality profile passed to the core. Series S is lighter, Series X is heavier. Custom passes nothing (core default). PS5 Pro look is not a console token (the core only accepts series-s/series-x): it rides Series X with every dial maxed — expect stutter, it is a quality build. Affects FPS a lot.",
   resolution: "Output resolution. Lower = more FPS, softer picture. At 1080p with DLSS Quality the game renders at 720p internally. Empty = core/title default.",
   frameRate: "FPS cap. A lower cap smooths streaming spikes and saves RAM/VRAM; higher suits strong PCs and high-refresh monitors.",
   pacing: "Smooth frame pacing: evens out frame times below the cap to cut stutter. May add a little input delay. (Core setting frame_pacing / LARP_FRAME_PACING.)",
@@ -138,6 +146,20 @@ const QUICK_PROFILES = {
   quality: { preset: "ultra", upscaler: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
   custom: { preset: "custom" },
 };
+
+function applyHintExtras(hint) {
+  if (hint.upscaler !== undefined) els.upscalerSel.value = hint.upscaler;
+  if (hint.texture_detail !== undefined) els.texDetailSel.value = hint.texture_detail;
+  if (hint.texture_sharpness !== undefined) els.texSharpSel.value = hint.texture_sharpness;
+  if (hint.sharpening !== undefined) els.sharpenSel.value = hint.sharpening;
+  if (hint.draw_scale !== undefined) els.drawSel.value = hint.draw_scale;
+  if (hint.traffic_density !== undefined) els.trafficSel.value = hint.traffic_density;
+  if (hint.crowd_density !== undefined) els.crowdSel.value = hint.crowd_density;
+  if (hint.reflex !== undefined) els.reflexSel.value = hint.reflex;
+  if (hint.ray_reconstruction !== undefined) els.rrToggle.checked = hint.ray_reconstruction;
+  if (hint.raw_reflections !== undefined) els.rawToggle.checked = hint.raw_reflections;
+  if (hint.full_reflections !== undefined) els.fullReflToggle.checked = hint.full_reflections;
+}
 
 function applyQuickProfile(key) {
   const p = QUICK_PROFILES[key];
@@ -368,7 +390,7 @@ async function init() {
 
   els.preset.addEventListener("change", () => {
     const hint = PRESET_HINTS[els.preset.value];
-    if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
+    if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; applyHintExtras(hint); }
     applyPresetHint();
     updateProfileSummary();
   });

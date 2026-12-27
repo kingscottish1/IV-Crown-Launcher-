@@ -111,9 +111,11 @@ dials from its Display/Advanced pages are covered the same
 documented-env way: NVIDIA Reflex, VSync, render scale, draw
 distance / traffic / pedestrian density, performance overlay +
 key, DLSS preset letter, ultrawide options, letterbox removal,
-HDR, async compute. PS5 Pro console quality has no discoverable
-core token (only series-s/series-x exist in the binary), so it is
-deliberately not offered rather than guessed.
+HDR, async compute. PS5 Pro is offered as a look, not a console token: only
+series-s/series-x exist in the core binary, so the PS5 Pro preset
+rides Series X with every dial maxed (full textures, 150%
+draw/densities, ray reflections) — the stuttery max-quality
+picture, honestly labelled as expect-stutter.
 
 ## Status
 
