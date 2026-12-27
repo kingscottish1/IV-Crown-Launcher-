@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   --bg: transparent;
-  --card: rgba(3, 14, 8, 0.82);
+  --card: rgba(3, 18, 10, 0.94);
   --border: rgba(0, 255, 140, 0.28);
   --text: #dcffe9;
   --muted: #7fc79b;
@@ -13,7 +13,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: transparent;
+  background: rgba(1, 10, 6, 0.90);
   color: var(--text);
   font: 14px/1.45 ui-monospace, "Cascadia Mono", Consolas, "Segoe UI", monospace;
 }
@@ -100,10 +100,18 @@ footer.hint { text-align: center; }
 button.arm { background: #7a3b06; border-color: #b35c12; }
 summary { cursor: pointer; color: #a9f5c6; }
 .tips li { margin: 6px 0; }
-#setupList, #cacheInfo, #sysInfo, #ramApps { white-space: pre-line; }
+#setupList, #cacheInfo, #sysInfo, #ramApps, #savesStatus, #modsStatus { white-space: pre-line; }
 .cand { display: block; width: 100%; text-align: left; margin-top: 6px; word-break: break-all; }
 .social { color: var(--accent); font-weight: 600; }
 .links { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #settingHelp { min-height: 2.6em; }
 ::selection { background: rgba(0, 255, 140, .35); }
+
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; position: sticky; top: 0; z-index: 5; background: rgba(2, 12, 7, 0.92); padding: 6px 0; border-radius: 8px; backdrop-filter: blur(3px); }
+.subtabs { display: flex; gap: 14px; flex-wrap: wrap; margin: 2px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.tab-btn { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.subtabs .tab-btn { background: transparent; border: none; color: var(--muted); padding: 2px 2px 4px; border-radius: 0; text-transform: none; letter-spacing: 0; }
+.subtabs .tab-btn:hover { background: transparent; box-shadow: none; color: var(--text); }
+.subtabs .tab-btn.active { background: transparent; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); border: none; }
+.card[hidden] { display: none !important; }

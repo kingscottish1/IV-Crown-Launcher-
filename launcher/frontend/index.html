@@ -15,9 +15,23 @@
         <p class="sub">Lightweight launcher by kingscottishdev · built for low VRAM / low RAM systems</p>
         <label class="check"><input id="rainToggle" type="checkbox" checked /> Matrix rain background (transparent window — untick for max FPS headroom)</label>
       </header>
+    <nav class="tabs" id="mainTabs" aria-label="Crown sections">
+      <button type="button" class="tab-btn" data-maintab="settings">Settings</button>
+      <button type="button" class="tab-btn" data-maintab="saves">Saves</button>
+      <button type="button" class="tab-btn" data-maintab="mods">Mods</button>
+      <button type="button" class="tab-btn" data-maintab="system">System</button>
+    </nav>
+    <nav class="subtabs" id="subTabs" aria-label="Settings categories">
+      <button type="button" class="tab-btn" data-subtab="graphics">Graphics</button>
+      <button type="button" class="tab-btn" data-subtab="display">Display</button>
+      <button type="button" class="tab-btn" data-subtab="performance">Performance</button>
+      <button type="button" class="tab-btn" data-subtab="advanced">Advanced</button>
+      <button type="button" class="tab-btn" data-subtab="game">Game</button>
+      <button type="button" class="tab-btn" data-subtab="launcher">Launcher</button>
+    </nav>
       <div id="settingHelp" class="hint">Hover or tap any setting to see what it does — FPS/VRAM impact included.</div>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="game">
         <div class="row between">
           <span class="label" style="margin: 0">First-run checklist</span>
           <span>
@@ -38,7 +52,7 @@
         <div id="ramApps" class="hint"></div>
       </section>
 
-      <section class="card" id="coreCard">
+      <section class="card" id="coreCard" data-tab="settings" data-sub="game">
         <div class="row between">
           <span class="label">Core</span>
           <span id="coreStatus" class="status">checking…</span>
@@ -46,7 +60,7 @@
         <div class="hint" id="corePath"></div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="game">
         <label class="label" for="gamePath">Game executable</label>
         <div class="pathrow">
           <input id="gamePath" type="text" spellcheck="false"
@@ -69,7 +83,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="graphics">
         <div class="grid">
           <div>
             <label class="label" for="preset">Preset</label>
@@ -137,7 +151,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="graphics">
         <span class="label">Graphics — applies at launch</span>
         <div class="grid">
           <div>
@@ -345,7 +359,7 @@
         <div id="fgStatus" class="hint"></div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="performance">
         <span class="label">LARP rendering extras — applies at launch (all from the core itself)</span>
         <div class="grid">
           <div><label class="label" for="rtSel">Ray tracing</label><select id="rtSel">
@@ -581,7 +595,7 @@
         <div class="hint">Every dial here maps to a real core variable (hover any control for its effect). The frame-warp on/off switch itself, upscaler mode, gamma, TAA and motion-blur amount live in the core settings.ini / F10 menu below — this card sets their launch-time companions.</div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="advanced">
         <span class="label">Contributor fixes & diagnostics — applies at launch</span>
         <div class="grid">
           <div><label class="label" for="thinPrioritySel">Translator thread priority</label><select id="thinPrioritySel">
@@ -666,7 +680,20 @@
         <div class="hint">Path tracing: this core build has no path-tracing mode — LARP_RT is hardware ray tracing on/off only (verified in the binary). The dials above are the real RT-adjacent levers: fast trace path, keep-SR with RR, and GPU timing. If a future core adds a path mode, it lands here.</div>
       </section>
 
-      <section class="card">
+            <section class="card" data-tab="settings" data-sub="launcher">
+        <span class="label">Launcher</span>
+        <label class="check"><input id="rainToggle2" type="checkbox" checked /> Matrix rain background (same switch as the header)</label>
+        <div class="hint">Folders and app actions. Your saves and settings live in the data folder — the same place the old VODKA launcher used.</div>
+        <div class="row" style="flex-wrap: wrap; gap: 8px; margin-top: 8px">
+          <button id="launcherSavesBtn" class="small">Open saves folder</button>
+          <button id="launcherModsBtn" class="small">Open mods folder</button>
+          <button id="launcherDataBtn" class="small">Open data folder</button>
+          <button id="launcherLogBtn" class="small">Open log folder</button>
+          <button id="launcherQuitBtn" class="small">Quit Crown</button>
+        </div>
+      </section>
+
+<section class="card" data-tab="settings" data-sub="display">
         <span class="label">Picture &amp; F10 — settings.ini (written at launch, backup kept)</span>
         <div class="grid">
           <div><label class="label" for="iniUpscalerModeSel">Upscaler mode (render scale)</label><select id="iniUpscalerModeSel">
@@ -795,7 +822,7 @@
         <div class="hint">These write the core’s settings.ini [picture] keys when you launch (Untouched = your current value / F10 choice stays). First write keeps a settings.ini.crown-backup beside it. F10 can still change them live in game.</div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="advanced">
         <span class="label">Graphics quality — settings.ini (written at launch, backup kept)</span>
         <div class="hint">The game’s own quality levels, same table the old launcher exposes. Untouched keeps your current in-game/F10 value. Higher = more GPU/VRAM; Ultra everywhere is the stutter recipe on weaker cards — start from the preset letters.</div>
         <div class="grid">
@@ -1062,7 +1089,21 @@
         <div class="hint">Numeric scale dials (LOD distances, texture LOD scales, cull sizes) live in F10 for now — their value ranges get mined into this card in the next pack. Dead keys with no reader in the core (graphics preset number, advanced sharpening) are deliberately not offered.</div>
       </section>
 
-      <section class="card">
+            <section class="card" data-tab="mods">
+        <span class="label">Mods folder</span>
+        <div id="modsStatus" class="hint">checking mods…</div>
+        <div class="row" style="margin-top: 8px"><button id="modsOpenBtn" class="small">Open mods folder</button></div>
+        <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. Kerosene places (below) install into this folder.</div>
+      </section>
+
+      <section class="card" data-tab="saves">
+        <div class="row between"><span class="label" style="margin: 0">Saves — your VODKA saves carry over</span><button id="savesRefreshBtn" class="small">Refresh</button></div>
+        <div id="savesStatus" class="hint">checking saves…</div>
+        <div class="hint">Crown launches the core with the same data folder the VODKA launcher used, so existing saves load as-is. Nothing is moved or deleted.</div>
+        <div class="row" style="margin-top: 8px"><button id="savesOpenBtn" class="small">Open saves folder</button></div>
+      </section>
+
+<section class="card" data-tab="mods">
         <span class="label">Homes, Businesses &amp; Places — Kerosene (things to do)</span>
         <div id="placesStatus" class="hint">checking places pack…</div>
         <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the Kerosene menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — Kerosene saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in Kerosene’s scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the Kerosene mod folder, with backup.</div>
@@ -1085,7 +1126,7 @@
         <span id="statusLine" class="hint"></span>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="system">
         <div class="row between">
           <span class="label">Last run log</span>
           <span>
@@ -1099,7 +1140,7 @@
         <pre id="configOut" class="log" hidden></pre>
       </section>
 
-      <details class="card">
+      <details class="card" data-tab="system">
         <summary><strong>Tweak live while you play — F10 menu</strong></summary>
         <ul class="tips">
           <li><strong>Upscaler mode:</strong> Native/DLAA is sharpest but heaviest; Quality is the sweet spot; Performance/Ultra Performance buys the most FPS. Biggest lever after resolution.</li>
@@ -1112,7 +1153,7 @@
         </ul>
       </details>
 
-      <details class="card">
+      <details class="card" data-tab="system">
         <summary><strong>Tips: RTX 3060 + 16 GB (single stick)</strong></summary>
         <ul class="tips">
           <li>8 GB 3060: stay on the Low VRAM preset and keep frame generation off. 12 GB: FG is optional via F10 if the overlay shows spare VRAM.</li>

@@ -126,6 +126,12 @@ const els = {
   water_reflection_res_ySel: $("water_reflection_res_ySel"),
   rainToggle: $("rainToggle"),
   placesStatus: $("placesStatus"), placesInstallBtn: $("placesInstallBtn"),
+  savesStatus: $("savesStatus"),
+  savesRefreshBtn: $("savesRefreshBtn"),
+  savesOpenBtn: $("savesOpenBtn"),
+  modsStatus: $("modsStatus"),
+  modsOpenBtn: $("modsOpenBtn"),
+  rainToggle2: $("rainToggle2"),
   logOut: $("logOut"), configOut: $("configOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
 };
@@ -342,6 +348,17 @@ const HELP_TEXT = {
   texture_streaming_qualitySel: "Texture streaming quality (settings.ini texture_streaming_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
   water_reflection_res_xSel: "Water reflection render width (settings.ini water_reflection_res_x): resolution of traced water reflections. Higher = sharper water mirrors, more GPU cost in wet scenes.",
   water_reflection_res_ySel: "Water reflection render height (settings.ini water_reflection_res_y). Pair with the width; 1024x1024 is a good 1080p balance.",
+    savesStatus: "Where Crown launches the core with its data (saves/settings), computed exactly like the VODKA launcher: LARP_DATA_DIR override, else beside-core data folder, else %LOCALAPPDATA%\\larp\\data. Save folders found inside are listed — those are your existing saves, loaded unchanged.",
+    savesRefreshBtn: "Re-check the saves/data and mods folders right now (after installing mods or copying saves by hand).",
+    savesOpenBtn: "Open the data folder Crown uses (where saves live) in Explorer. Same folder the old VODKA launcher used.",
+    modsStatus: "The mods folder Crown/Kerosene use and how many .asi mod files are in it.",
+    modsOpenBtn: "Open the mods folder in Explorer.",
+    rainToggle2: "Same Matrix rain switch as the header. Pure looks, tiny CPU cost, pauses while hidden.",
+    launcherSavesBtn: "Open the saves/data folder in Explorer.",
+    launcherModsBtn: "Open the mods folder in Explorer.",
+    launcherDataBtn: "Open the core data folder in Explorer.",
+    launcherLogBtn: "Open the folder with Crown logs in Explorer.",
+    launcherQuitBtn: "Quits the Crown launcher itself (the game keeps running if it is up — use Stop game first if you want it closed too).",
   placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed Kerosene locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
@@ -787,6 +804,7 @@ function apply(settings) {
   els.water_reflection_res_xSel.value = settings.water_reflection_res_x || "";
   els.water_reflection_res_ySel.value = settings.water_reflection_res_y || "";
   els.rainToggle.checked = settings.matrix_rain !== false;
+  if (els.rainToggle2) els.rainToggle2.checked = els.rainToggle.checked;
 }
 
 function setStatus(text) { els.statusLine.textContent = text || ""; }
@@ -916,6 +934,58 @@ async function save() {
   await invoke("save_settings", { settings: collect() });
 }
 
+function initTabs(initialGamePath) {
+  const mainBtns = [...document.querySelectorAll("[data-maintab]")];
+  const subBtns = [...document.querySelectorAll("[data-subtab]")];
+  const subBar = $("subTabs");
+  let main = "settings";
+  let sub = initialGamePath ? "graphics" : "game";
+  try {
+    const saved = localStorage.getItem("crown.tab");
+    if (saved) {
+      const parts = saved.split("/");
+      if (parts[0]) main = parts[0];
+      if (parts[1]) sub = parts[1];
+    }
+  } catch (e) {}
+  function applyTabs() {
+    mainBtns.forEach((b) => b.classList.toggle("active", b.dataset.maintab === main));
+    subBtns.forEach((b) => b.classList.toggle("active", b.dataset.subtab === sub));
+    if (subBar) subBar.style.display = main === "settings" ? "" : "none";
+    document.querySelectorAll(".card[data-tab]").forEach((card) => {
+      const tabs = (card.dataset.tab || "").split(/\s+/);
+      const show = tabs.includes(main) && (main !== "settings" || !card.dataset.sub || card.dataset.sub === sub);
+      card.hidden = !show;
+    });
+    try { localStorage.setItem("crown.tab", main + "/" + sub); } catch (e) {}
+  }
+  mainBtns.forEach((b) => b.addEventListener("click", () => { main = b.dataset.maintab; applyTabs(); }));
+  subBtns.forEach((b) => b.addEventListener("click", () => { sub = b.dataset.subtab; applyTabs(); }));
+  applyTabs();
+}
+
+async function refreshSaves() {
+  try {
+    const s = await invoke("saves_status");
+    const bits = [];
+    bits.push(`Crown uses this data folder: ${s.data_dir} (${s.source})`);
+    if (s.save_dirs && s.save_dirs.length) {
+      bits.push(`Save folder(s) found: ${s.save_dirs.join(" · ")} — saves in here (including from the VODKA launcher) load automatically.`);
+    } else if (s.save_files > 0) {
+      bits.push(`No save folder inside yet (${s.save_files} files in the data folder) — saves appear here after you play.`);
+    } else {
+      bits.push("No data folder yet — it is created on first launch, in the same place the old VODKA launcher used.");
+    }
+    if (s.others && s.others.length) bits.push(`Other data folders with files: ${s.others.join(" · ")}`);
+    els.savesStatus.textContent = bits.join("\n");
+    els.modsStatus.textContent = s.mods_exists
+      ? `Mods folder: ${s.mods_dir} (${s.asi_count} .asi mod file(s) found).`
+      : `Mods folder not found yet: ${s.mods_dir} — install Kerosene from the checklist (Game tab) or create it beside the core.`;
+  } catch (e) {
+    els.savesStatus.textContent = "Saves status unavailable: " + e;
+  }
+}
+
 async function init() {
 
 // ---- Matrix rain background (transparent window, lightweight) ----
@@ -973,9 +1043,11 @@ function setRain(on) {
 window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
 
   try { apply(await invoke("load_settings")); } catch (e) { setStatus("settings: " + e); }
+  initTabs(els.gamePath.value);
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) els.rainToggle.checked = false;
   setRain(els.rainToggle.checked);
-  els.rainToggle.addEventListener("change", () => setRain(els.rainToggle.checked));
+  els.rainToggle.addEventListener("change", () => { if (els.rainToggle2) els.rainToggle2.checked = els.rainToggle.checked; setRain(els.rainToggle.checked); });
+  if (els.rainToggle2) els.rainToggle2.addEventListener("change", () => { els.rainToggle.checked = els.rainToggle2.checked; setRain(els.rainToggle2.checked); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { cancelAnimationFrame(rainState.raf); }
     else if (rainState.on) { rainState.last = 0; rainState.raf = requestAnimationFrame(rainStep); }
@@ -1066,6 +1138,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("appVersion").textContent = await invoke("app_version").catch(() => "…");
   refreshProfiles();
   refreshPlaces();
+  refreshSaves();
   els.placesInstallBtn.addEventListener("click", async () => {
     try { setStatus(await invoke("install_crown_places")); }
     catch (e) { setStatus("Places install failed: " + e); }
@@ -1096,7 +1169,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 
@@ -1254,6 +1327,34 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("savesBtn").addEventListener("click", async () => {
     try { setStatus(await invoke("open_data_folder", { kind: "saves" })); }
     catch (e) { setStatus("Open saves failed: " + e); }
+  });
+  $("savesRefreshBtn").addEventListener("click", () => { refreshSaves(); });
+  $("savesOpenBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "saves" })); }
+    catch (e) { setStatus("Open saves failed: " + e); }
+  });
+  $("modsOpenBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "mods" })); }
+    catch (e) { setStatus("Open mods failed: " + e); }
+  });
+  $("launcherSavesBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "saves" })); }
+    catch (e) { setStatus("Open saves failed: " + e); }
+  });
+  $("launcherModsBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "mods" })); }
+    catch (e) { setStatus("Open mods failed: " + e); }
+  });
+  $("launcherDataBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_data_folder", { kind: "data" })); }
+    catch (e) { setStatus("Open data failed: " + e); }
+  });
+  $("launcherLogBtn").addEventListener("click", async () => {
+    try { setStatus(await invoke("open_log_folder")); }
+    catch (e) { setStatus("Open log folder failed: " + e); }
+  });
+  $("launcherQuitBtn").addEventListener("click", async () => {
+    try { await invoke("quit_app"); } catch (e) { setStatus("Quit failed: " + e); }
   });
 
   $("modsBtn").addEventListener("click", async () => {

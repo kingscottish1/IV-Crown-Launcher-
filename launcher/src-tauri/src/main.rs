@@ -471,6 +471,11 @@ fn apply_env(cmd: &mut Command, settings: &Settings, include_pacing: bool) {
     if include_pacing && !settings.frame_pacing {
         cmd.env("LARP_FRAME_PACING", "0");
     }
+    // Pin the documented data dir — the same computation the old VODKA
+    // launcher used (LARP_DATA_DIR override, else beside-core data/,
+    // else %LOCALAPPDATA%\larp\data) — so existing VODKA saves and
+    // settings.ini live in exactly the folder Crown launches with.
+    cmd.env("LARP_DATA_DIR", core_data_dir());
 }
 
 fn spawn_to_log(cmd: &mut Command, state: &AppState) -> Result<u32, String> {
@@ -1867,6 +1872,162 @@ fn install_crown_places() -> Result<String, String> {
     ))
 }
 
+#[derive(Serialize)]
+struct SavesStatus {
+    data_dir: String,
+    source: String,
+    save_files: usize,
+    save_dirs: Vec<String>,
+    others: Vec<String>,
+    mods_dir: String,
+    mods_exists: bool,
+    asi_count: usize,
+}
+
+fn count_files_capped(dir: &Path, cap: usize) -> usize {
+    let mut count = 0usize;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let entries = match fs::read_dir(&d) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                count += 1;
+                if count >= cap {
+                    return count;
+                }
+            }
+        }
+    }
+    count
+}
+
+fn find_save_dirs(dir: &Path, depth: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    if depth == 0 {
+        return out;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return out,
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if name.contains("save") {
+                out.push(p.display().to_string());
+            }
+            out.extend(find_save_dirs(&p, depth - 1));
+            if out.len() >= 10 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Where Crown launches the core with its data (saves/settings) and
+/// mods: the effective folder, save folders found in it, any other
+/// candidate folders that also hold files, and the mods folder state.
+#[tauri::command]
+fn saves_status() -> SavesStatus {
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let beside = core_dir.join("data");
+    let appdata = std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| Path::new(v.trim()).join("larp").join("data"));
+    let env_dir = std::env::var("LARP_DATA_DIR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| PathBuf::from(v.trim()));
+    let effective = core_data_dir();
+    let source = if env_dir.is_some() {
+        "env override (LARP_DATA_DIR)"
+    } else if effective == beside {
+        "beside the core (portable data folder)"
+    } else {
+        "recommended (%LOCALAPPDATA%\\larp\\data)"
+    };
+    let save_dirs = find_save_dirs(&effective, 3);
+    let save_files = count_files_capped(&effective, 5000);
+    let mut others = Vec::new();
+    let mut candidates: Vec<(String, PathBuf)> = Vec::new();
+    if beside != effective {
+        candidates.push(("beside-core data".to_string(), beside.clone()));
+    }
+    if let Some(ap) = &appdata {
+        if *ap != effective {
+            candidates.push(("AppData data".to_string(), ap.clone()));
+        }
+    }
+    if let Some(ev) = &env_dir {
+        if *ev != effective {
+            candidates.push(("env override".to_string(), ev.clone()));
+        }
+    }
+    for (label, path) in candidates {
+        let dirs = find_save_dirs(&path, 3);
+        let n = count_files_capped(&path, 5000);
+        if !dirs.is_empty() || n > 0 {
+            others.push(format!("{label}: {} ({n} files)", path.display()));
+        }
+    }
+    let mods_dir = match std::env::var("LARP_MODS_DIR") {
+        Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+        _ => core_dir.join("mods"),
+    };
+    let mut asi_count = 0usize;
+    if mods_dir.is_dir() {
+        if let Ok(entries) = fs::read_dir(&mods_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let is_asi = p.is_file()
+                    && p.extension()
+                        .map(|e| e.eq_ignore_ascii_case("asi"))
+                        .unwrap_or(false);
+                if is_asi {
+                    asi_count += 1;
+                } else if p.is_dir() {
+                    if let Ok(sub) = fs::read_dir(&p) {
+                        for se in sub.flatten() {
+                            let sp = se.path();
+                            if sp.is_file()
+                                && sp.extension()
+                                    .map(|e| e.eq_ignore_ascii_case("asi"))
+                                    .unwrap_or(false)
+                            {
+                                asi_count += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    SavesStatus {
+        data_dir: effective.display().to_string(),
+        source: source.to_string(),
+        save_files,
+        save_dirs,
+        others,
+        mods_dir: mods_dir.display().to_string(),
+        mods_exists: mods_dir.is_dir(),
+        asi_count,
+    }
+}
+
 /// Opens the saves or mods folder (documented locations: beside-core
 /// `data/`/`mods/` in portable installs, else %LOCALAPPDATA%\larp\data;
 /// LARP_DATA_DIR / LARP_MODS_DIR overrides win).
@@ -2252,7 +2413,8 @@ fn main() {
             running_vram,
             quit_app,
             places_status,
-            install_crown_places
+            install_crown_places,
+            saves_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
