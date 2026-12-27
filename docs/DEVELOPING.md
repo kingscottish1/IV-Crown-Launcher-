@@ -36,12 +36,29 @@ These upstream files were not carried over when VODKA was abandoned.
 Documents that refer to them are being corrected as they are found;
 treat any remaining reference as a bug to report, not instructions:
 
-1. Rust source tree, `rust-toolchain.toml`, `scripts/check.ps1`,
-   `scripts/build-release.ps1`, `scripts/tests/build-release.ps1`
-2. `linux/build.sh`, `linux/build-native.sh`, `linux/package.py` and
-   the upstream native-launcher workflow (`.github/workflows/linux.yml`).
-   Crown's own `.github/workflows/ci.yml` meanwhile runs the Linux
-   wrapper tests plus a Windows PowerShell parse check on every PR
+1. **Ported from Vodka Continued (2026-12-27):** the core app
+   source (`apps/larp`), six shared crates (`crates/larp-core`,
+   `larp-deflate`, `larp-formats`, `larp-opus`, `larp-overlay`,
+   `larp-pe` — from the `vodka-continued` org repo), the workspace
+   `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, the build/evidence
+   scripts (`scripts/check.ps1`, `build-release.ps1`, evidence +
+   VIrage tooling, `scripts/tests/*`), `linux/build.sh`,
+   `linux/build-native.sh`, `linux/package.py`, docs guides, evals,
+   and `mods/Main.asi` now live in this tree (GPL-3.0-or-later;
+   provenance in CHANGELOG). **Still not public anywhere:** the
+   remaining workspace crates (`larp-loader`, `larp-hle`,
+   `larp-shader`, `larp-pipeline`, `larp-game`, `larp-tracy`,
+   `larp-ultrawide`) and Vodka Continued's Play-page launcher source
+   are not in those repos, so the full core cannot be recompiled
+   from published source yet — the root workspace will not resolve
+   until those crates exist. `CLAUDE.md` there points at an
+   `AGENTS.md` that also was not published (only
+   `docs/development/agents.md`).
+2. The upstream native-launcher workflow (`.github/workflows/linux.yml`);
+   Vodka Continued's `main.yml` and Crown's own `ci.yml` sit locally
+   unpushed (sandbox token cannot create workflow files; push from a
+   normal machine). Crown's `ci.yml` runs the Linux wrapper tests
+   plus a Windows PowerShell parse check on every PR
 3. Crown-owned mirrors of the two non-publisher downloads in
    `scripts/get-runtimes.ps1`. The vendored `dlss/nvngx_latewarp.dll`
    already hashes identical to the pinned upstream asset, and the nine
@@ -70,8 +87,13 @@ treat any remaining reference as a bug to report, not instructions:
 4. Recompiled binaries under Crown names (see naming rules below) and
    Crown-named release assets. Until then releases keep the legacy
    `vodka-*` asset names.
-5. Automated tests beyond `linux/tests/launcher.sh` +
-   `linux/tests/kerosene-installer.sh` (see below).
+5. Automated tests beyond the ported suites (linux wrappers,
+   `linux/tests/test_package.py`, `scripts/tests/*`, `evals/*`) and
+   Crown's `launcher/tests/check-frontend.sh` still need a real
+   Windows run: PowerShell scripts, the NSIS installer script
+   (`scripts/vodka-setup.nsi`, upstream `vodka-continued-*` binary
+   names — adapt when a source build is wired), and the Crown
+   launcher itself are parse-checked here at most.
 
 ## Things that work today
 

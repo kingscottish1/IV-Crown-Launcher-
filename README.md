@@ -354,7 +354,7 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 ## Building Crown
 
-> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts, but the Rust source tree and the upstream build/release scripts (`scripts/check.ps1`, `scripts/build-release.ps1`, `scripts/tests/build-release.ps1`, `linux/build.sh`, `linux/build-native.sh`, `linux/package.py`, `rust-toolchain.toml`, `.github/workflows/linux.yml`) were **not** carried over when the original VODKA project was abandoned. Restoring them is tracked in [docs/DEVELOPING.md](docs/DEVELOPING.md) — please ignore older instructions (including in parts of the Linux guide) that reference them.
+> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts. On 2026-12-27 the published Vodka Continued source was ported in (core app `apps/larp`, six shared crates, build/evidence scripts, Linux build scripts, guides — GPL-3.0-or-later, see CHANGELOG); seven internal crates and Vodka Continued's launcher source are not published anywhere, so a from-source core build is not possible yet. Remaining restore work is tracked in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 Until the build pipeline is restored, you can still:
 
