@@ -1,3 +1,9 @@
+# Standalone workspace: the repository root also carries the upstream
+# Vodka Continued workspace (apps/*, crates/*), some of whose crates are
+# not published. Without this empty table, Cargo would climb to that
+# workspace when building the launcher and fail on the missing crates.
+[workspace]
+
 [package]
 name = "crown-launcher"
 version = "1.0.0"
