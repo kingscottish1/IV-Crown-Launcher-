@@ -73,6 +73,11 @@ Settings are stored in `crown-launcher.json` beside the launcher;
 the last run's core output goes to `crown-last-run.log` beside it.
 "Repair runtimes" runs `scripts/get-runtimes.ps1` (SHA-256 +
 Authenticode verified) when found next to the launcher.
+The footer links (repository, releases, issues) open this Crown
+repository in your browser via an allowlisted Rust command — the old
+VODKA social links are gone, and a contract test keeps them out.
+The log pane's Copy button puts the log on the clipboard for bug
+reports; Clear empties it.
 
 ## Status
 

@@ -84,6 +84,13 @@ else
   echo "skip - python3 not found (JSON parse check)"
 fi
 
+# 8. No legacy social/web links anywhere in the frontend
+if grep -rniE 'vodka\.build|fluxer|ko-fi|discord|twitter\.com|facebook|instagram|youtube|tiktok|reddit' "$ROOT/frontend" >/dev/null 2>&1; then
+  bad "legacy social/link found in frontend"
+else
+  ok "no legacy social links in frontend"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

@@ -212,6 +212,8 @@ async function init() {
     }
   });
 
+  $("appVersion").textContent = await invoke("app_version").catch(() => "…");
+
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
@@ -316,9 +318,32 @@ async function init() {
     catch (e) { setStatus("Open game folder failed: " + e); }
   });
 
+  $("copyLogBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(els.logOut.textContent || "");
+      setStatus("Log copied to clipboard.");
+    } catch (e) { setStatus("Copy failed: " + e); }
+  });
+
+  $("clearLogBtn").addEventListener("click", async () => {
+    try {
+      setStatus(await invoke("clear_log"));
+      refreshLog();
+    } catch (e) { setStatus("Clear log failed: " + e); }
+  });
+
   $("openLogBtn").addEventListener("click", async () => {
     try { setStatus(await invoke("open_log_folder")); }
     catch (e) { setStatus("Open folder failed: " + e); }
+  });
+
+  // Footer links open in the default browser via the allowlisted Rust
+  // command (Crown repository only — no legacy social links).
+  document.querySelectorAll("[data-open-url]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try { setStatus(await invoke("open_link", { url: btn.getAttribute("data-open-url") })); }
+      catch (e) { setStatus("Open link failed: " + e); }
+    });
   });
 
   // Drag & drop: drop the game .exe (or a core .exe) anywhere on the window.

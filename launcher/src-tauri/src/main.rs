@@ -328,6 +328,12 @@ fn read_log(lines: usize) -> String {
 }
 
 #[tauri::command]
+fn clear_log() -> Result<String, String> {
+    fs::write(log_path(), "").map_err(|e| format!("clear log: {e}"))?;
+    Ok("Log cleared.".to_string())
+}
+
+#[tauri::command]
 fn core_config(core_override: String) -> Result<String, String> {
     let core = find_core(&core_override).ok_or("Crown core not found.")?;
     let mut cmd = Command::new(&core);
@@ -440,6 +446,46 @@ fn open_log_folder() -> Result<String, String> {
     let dir = exe_dir();
     open_folder(&dir)?;
     Ok(format!("Opened {}", dir.display()))
+}
+
+#[cfg(windows)]
+fn open_url(url: &str) -> Result<(), String> {
+    let mut cmd = Command::new("cmd");
+    cmd.args(["/C", "start", "", url]);
+    hide_console(&mut cmd);
+    cmd.spawn().map_err(|e| format!("open link failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn open_url(url: &str) -> Result<(), String> {
+    Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map_err(|e| format!("open link failed: {e}"))?;
+    Ok(())
+}
+
+const CROWN_REPO: &str = "https://github.com/kingscottish1/Crown-Vodka-main";
+
+/// Opens a Crown repository link in the default browser. Allowlisted to
+/// this repository only — the launcher never opens arbitrary URLs and
+/// carries none of the old VODKA social links.
+#[tauri::command]
+fn open_link(url: String) -> Result<String, String> {
+    let url = url.trim();
+    if url != CROWN_REPO
+        && !url.starts_with("https://github.com/kingscottish1/Crown-Vodka-main/")
+    {
+        return Err("Only Crown repository links can be opened from the launcher.".into());
+    }
+    open_url(url)?;
+    Ok(format!("Opened {url}"))
+}
+
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
 fn exe_in(dir: &Path) -> Option<PathBuf> {
@@ -820,7 +866,10 @@ fn main() {
             setup_status,
             cache_sizes,
             clear_cache,
-            open_game_folder
+            open_game_folder,
+            open_link,
+            app_version,
+            clear_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
