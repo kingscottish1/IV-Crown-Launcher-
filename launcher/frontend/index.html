@@ -304,7 +304,7 @@
                   <div>
           <label class="label" for="overlayThemeSel">F10 menu / F9 overlay theme</label>
           <select id="overlayThemeSel">
-            <option value="crown">Crown Matrix (ours)</option>
+            <option value="kingscottish">kingscottish (ours)</option>
             <option value="ember">Ember (core default)</option>
             <option value="vice">Vice</option>
             <option value="ocean">Ocean</option>
@@ -849,7 +849,7 @@
             <option value="100">100</option>
           </select></div>
         </div>
-        <div class="hint">These write the core’s settings.ini [picture] keys when you launch (Untouched = your current value / F10 choice stays). First write keeps a settings.ini.crown-backup beside it. F10 can still change them live in game.</div>
+        <div class="hint">These write the core’s settings.ini [picture] keys when you launch (Untouched = your current value / F10 choice stays). First write keeps a settings.ini.crown-backup beside it. F10 can still change them live in game — and Crown syncs F10 changes back into its own settings automatically while you play, so F10 stays in control.</div>
       </section>
 
       <section class="card" data-tab="settings" data-sub="advanced">
@@ -1203,6 +1203,7 @@
           <span id="errorCounts" class="hint"></span>
         </div>
         <div id="errorList" class="error-list"><div class="hint">Press “Scan for errors” — it also runs automatically on startup and when the game exits.</div></div>
+        <div id="f10SyncNote" class="hint"></div>
         <textarea id="errorReportOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your error report appears here — copy it and paste it to Crown in chat."></textarea>
         <div class="hint">Scans the Crown log and beside-core logs for every ERROR/WARN/crash line, plus setup problems (missing core/game/runtimes, low disk, low RAM). Hitch spikes are counted with the worst few shown, not spammed line by line.</div>
       </section>
@@ -1215,8 +1216,9 @@
           <li><strong>Pedestrian &amp; traffic density:</strong> lower = smoother driving, less CPU load.</li>
           <li><strong>Texture quality/detail:</strong> lower saves VRAM fast (each level-down cuts nearest-texture memory by ~75%).</li>
           <li><strong>Ray Reconstruction / Raw reflections:</strong> off on potato, on for beast PCs.</li>
-          <li>Frame generation (2x) can also be flipped in F10; DLSS FG is the best-looking on RTX 30/40. Changes in F10 save to settings.ini for next launch.</li>
+          <li><strong>Frame generation (2x)</strong> flips live in F10 when the chosen generator is ready now (DLSS on RTX 40/50, FSR/XeSS otherwise) — no restart. On the 3060, DLSS FG needs Unlock frame generation or DLSS INT8 in the launcher first.</li>
           <li><strong>Also in F10:</strong> temporal anti-aliasing, motion blur strength/limit, gamma, DLSS model preset — small dials, same idea: turn down for FPS, up for looks.</li>
+          <li><strong>Applies instantly in F10 (no restart):</strong> draw distance, pedestrian/traffic density, gamma, TAA, motion blur, DLSS preset, texture detail and quality levels. <strong>Next-launch only</strong> (core pipelines are built at startup): upscaler mode, render-scale type, XeSS frame generation, raw reflections, sharpening. Crown syncs every F10 change back into its own settings while you play, so F10 choices stick and are never clobbered.</li>
         </ul>
       </details>
 

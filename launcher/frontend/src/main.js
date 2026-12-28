@@ -335,7 +335,7 @@ const HELP_TEXT = {
   runTimer: "Game run timer: counts up from Launch while the game runs. When the game exits (or you press Stop) it switches to your last session length — handy when reporting a crash.",
   prepBarWrap: "Shader preparation progress bar: fills from the core's prepared/total shader counts in the log when available, otherwise estimates from shader-cache growth between runs. Hits the real count when preparation finishes.",
   "profile-stable": "Stable driving: anti-crash profile for fast travel — Title-default texture streaming speed, 2048 MB RAM floor for GPU copies, draw/traffic/crowd at 50%, texture detail 1 down, prep headroom dials up. Everything stays tweakable afterwards.",
-  overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
+  overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. kingscottish (ours) is the Vice-sunset spec — pink #FF2E88 to violet #8B3DFF to cyan #00E5FF, matching this launcher and the kingscottish mod menu; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
   global_illumination_qualitySel: "Global illumination quality (settings.ini global_illumination_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -736,7 +736,7 @@ function apply(settings) {
   els.crowdSel.value = settings.crowd_density ? settings.crowd_density : "0";
   syncSliderLabels();
   els.perfOverlaySel.value = settings.perf_overlay || "";
-  els.overlayThemeSel.value = settings.overlay_theme || "crown";
+  els.overlayThemeSel.value = settings.overlay_theme === "crown" ? "kingscottish" : (settings.overlay_theme || "kingscottish");
   els.batchPoolSel.value = settings.frame_batch_pool || "";
   els.subrenderWorkersSel.value = settings.subrender_workers || "";
   els.pipelineWorkersSel.value = settings.pipeline_workers || "";
@@ -1325,6 +1325,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   let runTimerId = null;
   let runStartedAt = 0;
   let runChecking = false;
+  let lastF10Note = "";
   const stopRunTimer = () => {
     if (!runTimerId) return;
     clearInterval(runTimerId);
@@ -1341,6 +1342,16 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       runChecking = true;
       try {
         if (!(await invoke("is_running"))) { stopRunTimer(); refreshErrorReport(true); }
+        else {
+          // F10-menu writes during play sync back into Crown settings.
+          const note = await invoke("f10_sync");
+          if (note && note !== lastF10Note) {
+            lastF10Note = note;
+            const el = $("f10SyncNote");
+            if (el) el.textContent = note;
+            apply(await invoke("load_settings"));
+          }
+        }
       } catch (e) { /* advisory */ } finally { runChecking = false; }
     }, 1000);
   };

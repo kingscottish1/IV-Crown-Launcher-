@@ -447,6 +447,8 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 ### Crown core branding
 
 - Launches a same-folder copy renamed to **`crown.exe`** with display text patched VODKA → Crown, so **F9/F10 say Crown**; your stock `vodka.exe` is never modified
+- The **F9 performance overlay and F10 settings menu wear the kingscottish Vice-sunset colours** by default — neon pink `#FF2E88` → violet `#8B3DFF` → cyan `#00E5FF`, matching this launcher and the mod menu (changeable under Settings → Display → Overlays)
+- **F10 controls live mid-game, synced both ways:** draw/traffic/crowd density, frame generation with a ready generator, gamma, TAA, motion blur, DLSS preset, texture detail and quality levels apply instantly in F10 with **no restart**; only upscaler mode and render-scale type are next-launch (core pipelines build at startup). Crown imports every F10 change back into its own settings while you play (note in the System tab), so F10 choices stick and are never clobbered
 - Same backup-first display patching for installed `.asi` mod menus (restorable from `.crown-backup`)
 
 ### The mod menu — kingscottish (in-game)
@@ -460,7 +462,7 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 - **801 purchasable properties** from Crown Places (331 businesses · 216 shops · 160 food & drink · 94 homes) with deterministic prices ($60k–$8.3M by type and area)
 - Registry cash starting at $1,000,000; **Buy / Sell (90% refund)** persisted in `crown-properties.json` beside the launcher
-- In-game buy prompts + daily income via a ViceHook plugin: fully designed in `docs/CROWN-PROPERTIES.md` (the 307-function ViceHook API was audited from the shipped DLL)
+- In-game buy prompts + daily income via a ViceHook plugin is the roadmap (the 307-function ViceHook API was audited from the shipped DLL; full spec in this repo's git history)
 
 ### Saves — your old VODKA saves just work
 
@@ -477,7 +479,7 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 - Use **Stable driving** for fast travel; keep **~20 GB free on C:** for the pagefile (a bigger custom pagefile on C: is the free crash-fix); close heavy apps before launching
 - RAM floor 2048 MB + Title-default texture streaming speed stop the thrash/crash spiral
-- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in `docs/DEVELOPING.md`
+- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in git history
 
 ### Safety
 

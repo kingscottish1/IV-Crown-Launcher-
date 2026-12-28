@@ -217,7 +217,7 @@ impl Default for Settings {
             traffic_density: String::new(),
             crowd_density: String::new(),
             perf_overlay: String::new(),
-            overlay_theme: "crown".to_string(),
+            overlay_theme: "kingscottish".to_string(),
             saves_data_dir: String::new(),
             frame_batch_pool: String::new(),
             subrender_workers: String::new(),
@@ -356,6 +356,11 @@ struct CoreInfo {
 struct AppState {
     child_pid: Mutex<Option<u32>>,
 }
+
+/// settings.ini content captured at launch and after each F10 import,
+/// plus a human note about the latest imported F10 change.
+static F10_INI_SNAPSHOT: Mutex<Option<String>> = Mutex::new(None);
+static F10_SYNC_NOTE: Mutex<String> = Mutex::new(String::new());
 
 fn exe_dir() -> PathBuf {
     std::env::current_exe()
@@ -1002,6 +1007,164 @@ fn apply_ini_settings(settings: &Settings) {
 }
 
 /// Documented core env vars for the graphics dials (README env table /
+/// Parse settings.ini into (section, key, value) triples, tolerating
+/// `key = value` / `key=value`, comments and blank lines.
+fn parse_ini_kv(text: &str) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    let mut section = String::new();
+    for raw in text.trim_start_matches('\u{feff}').lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line[1..line.len() - 1].trim().to_lowercase();
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            out.push((
+                section.clone(),
+                k.trim().to_lowercase(),
+                v.trim().trim_matches('"').to_string(),
+            ));
+        }
+    }
+    out
+}
+
+fn f10_set(field: &mut String, value: &str, changed: &mut Vec<String>, label: &str) {
+    if field.as_str() != value {
+        *field = value.to_string();
+        changed.push(format!("{label}={value}"));
+    }
+}
+
+/// F10 writes densities as fractions ("0.65") or percents ("65");
+/// Crown dials are percents 0-150.
+fn f10_density_percent(value: &str) -> Option<String> {
+    let v: f64 = value.trim().parse().ok()?;
+    let pct = if v <= 1.5 { v * 100.0 } else { v };
+    Some(format!("{}", pct.round().clamp(0.0, 150.0) as i64))
+}
+
+/// Import F10-menu writes (settings.ini) into Crown settings so in-game
+/// F10 choices stick instead of being clobbered by stale launcher
+/// values (and launcher env pinning) on the next launch.
+fn f10_import_into(settings: &mut Settings, kvs: &[(String, String, String)]) -> Vec<String> {
+    let mut changed: Vec<String> = Vec::new();
+    for (_section, key, value) in kvs {
+        let v = value.trim();
+        if v.is_empty() || v.chars().any(|c| c.is_whitespace()) {
+            continue;
+        }
+        match key.as_str() {
+            "upscaler_mode" => f10_set(&mut settings.ini_upscaler_mode, v, &mut changed, "upscaler_mode"),
+            "taa" => f10_set(&mut settings.ini_taa, v, &mut changed, "taa"),
+            "motion_blur" => f10_set(&mut settings.ini_motion_blur, v, &mut changed, "motion_blur"),
+            "motion_blur_limit" => f10_set(&mut settings.ini_motion_blur_limit, v, &mut changed, "motion_blur_limit"),
+            "motion_blur_scale" => f10_set(&mut settings.ini_motion_blur_scale, v, &mut changed, "motion_blur_scale"),
+            "gamma" => f10_set(&mut settings.ini_gamma, v, &mut changed, "gamma"),
+            "menu_key" => f10_set(&mut settings.ini_menu_key, v, &mut changed, "menu_key"),
+            "first_person_fov" => f10_set(&mut settings.ini_first_person_fov, v, &mut changed, "first_person_fov"),
+            "frame_warp" => f10_set(&mut settings.ini_frame_warp, v, &mut changed, "frame_warp"),
+            "perf_alerts" => f10_set(&mut settings.ini_perf_alerts, v, &mut changed, "perf_alerts"),
+            "hdr_peak_brightness" => f10_set(&mut settings.ini_hdr_peak_brightness, v, &mut changed, "hdr_peak_brightness"),
+            "hdr_brightness" => f10_set(&mut settings.ini_hdr_brightness, v, &mut changed, "hdr_brightness"),
+            "hdr_black_level" => f10_set(&mut settings.ini_hdr_black_level, v, &mut changed, "hdr_black_level"),
+            "directional_shadow_quality" => f10_set(&mut settings.directional_shadow_quality, v, &mut changed, "directional_shadow_quality"),
+            "global_illumination_quality" => f10_set(&mut settings.global_illumination_quality, v, &mut changed, "global_illumination_quality"),
+            "lighting_quality" => f10_set(&mut settings.lighting_quality, v, &mut changed, "lighting_quality"),
+            "local_shadow_quality" => f10_set(&mut settings.local_shadow_quality, v, &mut changed, "local_shadow_quality"),
+            "mirror_quality" => f10_set(&mut settings.mirror_quality, v, &mut changed, "mirror_quality"),
+            "particle_quality" => f10_set(&mut settings.particle_quality, v, &mut changed, "particle_quality"),
+            "reflection_quality" => f10_set(&mut settings.reflection_quality, v, &mut changed, "reflection_quality"),
+            "subsurface_scatter_quality" => f10_set(&mut settings.subsurface_scatter_quality, v, &mut changed, "subsurface_scatter_quality"),
+            "tessellation" => f10_set(&mut settings.tessellation, v, &mut changed, "tessellation"),
+            "volumetrics_quality" => f10_set(&mut settings.volumetrics_quality, v, &mut changed, "volumetrics_quality"),
+            "water_quality" => f10_set(&mut settings.water_quality, v, &mut changed, "water_quality"),
+            "alpha_transmission" => f10_set(&mut settings.alpha_transmission, v, &mut changed, "alpha_transmission"),
+            "bvh_quality" => f10_set(&mut settings.bvh_quality, v, &mut changed, "bvh_quality"),
+            "decal_quality" => f10_set(&mut settings.decal_quality, v, &mut changed, "decal_quality"),
+            "deepsurface_quality" => f10_set(&mut settings.deepsurface_quality, v, &mut changed, "deepsurface_quality"),
+            "directional_screen_space_shadow_quality" => f10_set(&mut settings.directional_screen_space_shadow_quality, v, &mut changed, "directional_screen_space_shadow_quality"),
+            "fur_display_quality" => f10_set(&mut settings.fur_display_quality, v, &mut changed, "fur_display_quality"),
+            "hair_simulation_quality" => f10_set(&mut settings.hair_simulation_quality, v, &mut changed, "hair_simulation_quality"),
+            "pom_quality" => f10_set(&mut settings.pom_quality, v, &mut changed, "pom_quality"),
+            "shadow_alpha_shadow_quality" => f10_set(&mut settings.shadow_alpha_shadow_quality, v, &mut changed, "shadow_alpha_shadow_quality"),
+            "shadow_alpha_tinted_shadows" => f10_set(&mut settings.shadow_alpha_tinted_shadows, v, &mut changed, "shadow_alpha_tinted_shadows"),
+            "shadow_grass_shadows" => f10_set(&mut settings.shadow_grass_shadows, v, &mut changed, "shadow_grass_shadows"),
+            "shadow_long_shadows" => f10_set(&mut settings.shadow_long_shadows, v, &mut changed, "shadow_long_shadows"),
+            "shadow_particle_shadows" => f10_set(&mut settings.shadow_particle_shadows, v, &mut changed, "shadow_particle_shadows"),
+            "shadow_soft_shadows" => f10_set(&mut settings.shadow_soft_shadows, v, &mut changed, "shadow_soft_shadows"),
+            "tree_quality" => f10_set(&mut settings.tree_quality, v, &mut changed, "tree_quality"),
+            "imposter_quality" => f10_set(&mut settings.imposter_quality, v, &mut changed, "imposter_quality"),
+            "volumetrics_lighting_quality" => f10_set(&mut settings.volumetrics_lighting_quality, v, &mut changed, "volumetrics_lighting_quality"),
+            "water_lighting_quality" => f10_set(&mut settings.water_lighting_quality, v, &mut changed, "water_lighting_quality"),
+            "water_simulation_quality" => f10_set(&mut settings.water_simulation_quality, v, &mut changed, "water_simulation_quality"),
+            "water_surface_wave_sim_quality" => f10_set(&mut settings.water_surface_wave_sim_quality, v, &mut changed, "water_surface_wave_sim_quality"),
+            "water_tessellation_quality" => f10_set(&mut settings.water_tessellation_quality, v, &mut changed, "water_tessellation_quality"),
+            "world_height_shadow_quality" => f10_set(&mut settings.world_height_shadow_quality, v, &mut changed, "world_height_shadow_quality"),
+            "timecycle_quality" => f10_set(&mut settings.timecycle_quality, v, &mut changed, "timecycle_quality"),
+            "texture_streaming_quality" => f10_set(&mut settings.texture_streaming_quality, v, &mut changed, "texture_streaming_quality"),
+            "water_reflection_res_x" => f10_set(&mut settings.water_reflection_res_x, v, &mut changed, "water_reflection_res_x"),
+            "water_reflection_res_y" => f10_set(&mut settings.water_reflection_res_y, v, &mut changed, "water_reflection_res_y"),
+            "draw_scale" => {
+                if let Some(pct) = f10_density_percent(v) {
+                    f10_set(&mut settings.draw_scale, &pct, &mut changed, "draw_scale");
+                }
+            }
+            "crowd_density" => {
+                if let Some(pct) = f10_density_percent(v) {
+                    f10_set(&mut settings.crowd_density, &pct, &mut changed, "crowd_density");
+                }
+            }
+            "traffic_density" => {
+                if let Some(pct) = f10_density_percent(v) {
+                    f10_set(&mut settings.traffic_density, &pct, &mut changed, "traffic_density");
+                }
+            }
+            "scaling_mode" => {
+                let mapped = if v == "1/1" {
+                    ""
+                } else if ["1/2", "2/3", "3/4", "5/6", "7/8", "9/10"].contains(&v) {
+                    v
+                } else {
+                    continue;
+                };
+                f10_set(&mut settings.render_scale, mapped, &mut changed, "render_scale");
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
+/// While the game runs, import F10-menu writes (settings.ini) back into
+/// Crown settings (polled by the frontend run timer). Returns a note
+/// describing the latest imported F10 change.
+#[tauri::command]
+fn f10_sync() -> String {
+    let mut settings = load_settings();
+    let path = effective_data_dir(&settings).join("settings.ini");
+    let current = fs::read_to_string(&path).unwrap_or_default();
+    let mut snapshot = F10_INI_SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner());
+    if snapshot.is_none() {
+        *snapshot = Some(current);
+    } else if snapshot.as_deref() != Some(current.as_str()) {
+        let changed = f10_import_into(&mut settings, &parse_ini_kv(&current));
+        *snapshot = Some(current);
+        if !changed.is_empty() {
+            let _ = save_settings(settings);
+            let mut note = F10_SYNC_NOTE.lock().unwrap_or_else(|e| e.into_inner());
+            *note = format!(
+                "F10 menu changed settings in game: {} — synced into Crown settings. Live dials (draw/traffic/crowd density, frame generation with a ready generator, gamma, TAA, motion blur, DLSS preset, quality levels) already apply in game with no restart; upscaler mode and render-scale type are core next-launch changes.",
+                changed.join(", ")
+            );
+        }
+    }
+    F10_SYNC_NOTE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// settings.ini overrides: "while set, the variable wins" on direct
 /// launches). Empty fields stay unset so core defaults apply.
 fn env_set(cmd: &mut Command, key: &str, value: &str) {
@@ -1010,14 +1173,16 @@ fn env_set(cmd: &mut Command, key: &str, value: &str) {
     }
 }
 
-const CROWN_OVERLAY_THEME: &str = "vice;bg=#020a06;panel=#03140b;surface=#06301a;surface-hover=#0a4423;border=#0f5c33;border-strong=#00ff8c;fg=#dcffe9;fg-muted=#7fc79b;fg-subtle=#4d8562;accent=#00ff8c;accent-fg=#021207;ok=#3fb68b;warn=#d29922;danger=#ff5470;glow=#00ff8c;sky-top=#020a06;sky-mid=#04301a;sky-low=#0d5c31;night=#020a06;day=#dcffe9";
+const KINGSCOTTISH_OVERLAY_THEME: &str = "vice;bg=#12002b;panel=#1b0533;surface=#2a0a4a;surface-hover=#3b1166;border=#5a2a8a;border-strong=#ff2e88;fg=#ffe9f6;fg-muted=#c9a7e8;fg-subtle=#8f6fc0;accent=#ff2e88;accent-fg=#1b0533;ok=#00e5ff;warn=#ffb454;danger=#ff5470;glow=#00e5ff;sky-top=#2a0a4a;sky-mid=#8b3dff;sky-low=#ff2e88;night=#12002b;day=#ffe9f6";
 
 fn overlay_theme_spec(choice: &str) -> &str {
     match choice.trim() {
+        // "crown" is the pre-rename saved value; it now means kingscottish.
+        "kingscottish" | "crown" => KINGSCOTTISH_OVERLAY_THEME,
         "ember" | "obsidian" | "paper" | "vice" | "ocean" | "leonida" | "zinc" | "chalk" | "ink" => {
             choice.trim()
         }
-        _ => CROWN_OVERLAY_THEME,
+        _ => KINGSCOTTISH_OVERLAY_THEME,
     }
 }
 
@@ -1262,6 +1427,14 @@ fn launch(
     let pid = spawn_to_log(&mut cmd, &state)?;
     if settings.high_priority {
         set_high_priority(pid);
+    }
+    // Snapshot settings.ini: F10-menu writes during play are imported
+    // back into Crown settings by f10_sync, so they stick.
+    {
+        let ini_path = effective_data_dir(&settings).join("settings.ini");
+        let text = fs::read_to_string(&ini_path).unwrap_or_default();
+        *F10_INI_SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+        F10_SYNC_NOTE.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
     // F10 while the game runs belongs to the game's own settings menu;
     // the tray icon brings Crown forward mid-game instead.
@@ -3611,7 +3784,8 @@ fn main() {
             properties_status,
             property_buy,
             property_sell,
-            error_report
+            error_report,
+            f10_sync
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

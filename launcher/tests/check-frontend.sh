@@ -93,6 +93,16 @@ else
   ok "only creator social links in frontend (no legacy links)"
 fi
 
+# 9. F9/F10 kingscottish colours + F10 live sync wiring
+if grep -q "KINGSCOTTISH_OVERLAY_THEME" "$MAIN_RS" \
+   && grep -q 'value="kingscottish"' "$INDEX" \
+   && grep -q "f10_sync" "$MAIN_JS" \
+   && ! grep -q "Crown Matrix" "$INDEX" "$MAIN_JS"; then
+  ok "kingscottish F9/F10 colours + F10 sync-back wired"
+else
+  bad "kingscottish F9/F10 colours or f10_sync wiring missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1
