@@ -323,6 +323,7 @@ const HELP_TEXT = {
   subrenderWorkersSel: "Render recording threads: extra threads that record draw commands ahead of the game (core default scales with your CPU — 8 on 16-thread PCs). Change only if a scene stutters; more is not always better.",
   pipelineWorkersSel: "Pipeline compile workers: threads that compile shaders during Prepare and when new shaders appear in game (core: 1–24, default scales with CPU). More = faster prep, fewer compile hitches, more RAM while compiling.",
   patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
+  prepareBtn: "Prepare shaders: compiles all game shaders ahead of time so the game launches smooth. A live timer counts up on this button while it runs and reports the total time when done. Pick Full/Balanced/Fast with the prepare-mode dropdown on this card.",
   overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -1145,6 +1146,46 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
 
   window.addEventListener("focus", () => { refreshCore(); refreshLog(); });
   let launchArmed = false;
+  let prepTimer = null;
+  let prepStartedAt = 0;
+  const fmtElapsed = (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const hh = Math.floor(s / 3600);
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+  };
+  const stopPrepTimer = (done) => {
+    if (!prepTimer) return;
+    clearInterval(prepTimer);
+    prepTimer = null;
+    const btn = $("prepareBtn");
+    btn.disabled = false;
+    btn.textContent = "Prepare shaders";
+    if (done) {
+      setStatus(`Shader preparation finished in ${fmtElapsed(Date.now() - prepStartedAt)} — ready to launch.`);
+      refreshLog();
+      refreshCore();
+      refreshSetup();
+    }
+  };
+  const startPrepTimer = () => {
+    stopPrepTimer(false);
+    prepStartedAt = Date.now();
+    const btn = $("prepareBtn");
+    btn.disabled = true;
+    let checks = 0;
+    const tick = async () => {
+      btn.textContent = `Preparing… ${fmtElapsed(Date.now() - prepStartedAt)}`;
+      checks += 1;
+      if (checks < 2) return;
+      try {
+        if (!(await invoke("is_running"))) stopPrepTimer(true);
+      } catch (e) { /* advisory */ }
+    };
+    tick();
+    prepTimer = setInterval(tick, 1000);
+  };
   let logTimer = null;
   const startLogTimer = () => {
     stopLogTimer();
@@ -1187,12 +1228,14 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       await save();
       setStatus(await invoke("prepare_shaders", { settings: collect() }));
       startLogTimer();
+      startPrepTimer();
     } catch (e) { setStatus("Prepare failed: " + e); }
     refreshLog();
   });
 
   els.stopBtn.addEventListener("click", async () => {
     stopLogTimer();
+    stopPrepTimer(false);
     try { setStatus(await invoke("stop_app")); }
     catch (e) { setStatus("Stop failed: " + e); }
     refreshCore();
