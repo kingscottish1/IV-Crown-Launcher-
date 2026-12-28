@@ -1948,6 +1948,40 @@ fn system_info() -> SystemInfo {
 /// "Copy diagnostics": personal paths are replaced before it leaves
 /// the machine.
 #[tauri::command]
+#[cfg(windows)]
+fn free_disk_gb(dir: &Path) -> Option<f64> {
+    use std::os::windows::ffi::OsStrExt;
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            dir: *const u16,
+            free_avail: *mut u64,
+            total: *mut u64,
+            free_total: *mut u64,
+        ) -> i32;
+    }
+    let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+    wide.push(0);
+    let mut avail: u64 = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut avail,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if ok != 0 {
+        Some(avail as f64 / 1_073_741_824.0)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn free_disk_gb(_dir: &Path) -> Option<f64> {
+    None
+}
+
 fn diagnostics() -> String {
     let settings = load_settings();
     let core = find_core(&settings.core_override);
@@ -2015,6 +2049,17 @@ fn diagnostics() -> String {
         if !tail.trim().is_empty() {
             text.push_str("\n--- last log lines ---\n");
             text.push_str(&tail);
+        }
+    }
+    if let Some(gb) = free_disk_gb(&core_dir) {
+        text.push_str(&format!("free disk space (core drive): {gb:.1} GB\n"));
+    }
+    if let Ok(sys_drive) = std::env::var("SystemDrive") {
+        if !sys_drive.trim().is_empty() {
+            let root = format!("{}\\", sys_drive.trim());
+            if let Some(gb) = free_disk_gb(Path::new(&root)) {
+                text.push_str(&format!("free disk space (system drive): {gb:.1} GB\n"));
+            }
         }
     }
     let mut secrets: Vec<String> = vec![exe_dir().to_string_lossy().into_owned()];
