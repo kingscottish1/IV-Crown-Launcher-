@@ -16,6 +16,10 @@ const els = {
   drawSel: $("drawSel"), trafficSel: $("trafficSel"), crowdSel: $("crowdSel"),
   perfOverlaySel: $("perfOverlaySel"),
   overlayThemeSel: $("overlayThemeSel"),
+  batchPoolSel: $("batchPoolSel"),
+  subrenderWorkersSel: $("subrenderWorkersSel"),
+  pipelineWorkersSel: $("pipelineWorkersSel"),
+  patchModsToggle: $("patchModsToggle"),
   savesDataDirIn: $("savesDataDirIn"),
   savesCandidates: $("savesCandidates"), panelKeySel: $("panelKeySel"), dlssPresetInput: $("dlssPresetInput"),
   ultrawideToggle: $("ultrawideToggle"), letterboxToggle: $("letterboxToggle"),
@@ -315,7 +319,11 @@ const HELP_TEXT = {
   iniHdrPeakSel: "HDR peak brightness in nits (settings.ini hdr_peak_brightness): match your display. 400-2000 in steps, or 2500/3000/4000. Title default 1000. Only with HDR on.",
   iniHdrBrightSel: "HDR picture brightness 0-100 (settings.ini hdr_brightness, default 50): overall brightness inside the peak limit. Coarse steps here; fine steps live in F10 Display sliders.",
   iniHdrBlackSel: "HDR black level 0-100 (settings.ini hdr_black_level, default 50): lower = deeper blacks. Coarse steps here; fine steps live in F10.",
-  overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. The words the core draws (its name/version) are part of its binary and cannot be re-skinned from the launcher.",
+  batchPoolSel: "Frame batch pool: how many frame command batches the core keeps ready (3–32; core default expands to 12). Bigger = frames submitted sooner, smoother and faster rendering, for ~40 KB of RAM per slot. 24–32 is the sweet spot.",
+  subrenderWorkersSel: "Render recording threads: extra threads that record draw commands ahead of the game (core default scales with your CPU — 8 on 16-thread PCs). Change only if a scene stutters; more is not always better.",
+  pipelineWorkersSel: "Pipeline compile workers: threads that compile shaders during Prepare and when new shaders appear in game (core: 1–24, default scales with CPU). More = faster prep, fewer compile hitches, more RAM while compiling.",
+  patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
+  overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
   global_illumination_qualitySel: "Global illumination quality (settings.ini global_illumination_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -417,8 +425,8 @@ function applyPresetSelection(keepFields) {
 }
 
 const QUICK_PROFILES = {
-  maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "50", crowd_density: "50", render_scale: "1/2", rt_mode: "off", depth_of_field: false, vignette: false, aim_vignette: false, dark_edges: false, heat_haze: false },
-  performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false },
+  maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "50", crowd_density: "50", render_scale: "1/2", rt_mode: "off", depth_of_field: false, vignette: false, aim_vignette: false, dark_edges: false, heat_haze: false, frame_batch_pool: "32", subrender_workers: "8" },
+  performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false, frame_batch_pool: "24", subrender_workers: "8" },
   balanced: { preset: "3060-low-vram", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
   quality: { preset: "ultra", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
   custom: { preset: "custom" },
@@ -470,6 +478,8 @@ function applyQuickProfile(key) {
     if (p.traffic_density !== undefined) els.trafficSel.value = p.traffic_density;
     if (p.crowd_density !== undefined) els.crowdSel.value = p.crowd_density;
     if (p.render_scale !== undefined) els.renderScaleSel.value = p.render_scale;
+    if (p.frame_batch_pool !== undefined) els.batchPoolSel.value = p.frame_batch_pool;
+    if (p.subrender_workers !== undefined) els.subrenderWorkersSel.value = p.subrender_workers;
     if (p.frame_generation !== undefined) els.fgSel.value = p.frame_generation;
     if (p.frame_generator !== undefined) els.fgGenSel.value = p.frame_generator;
     if (p.rt_mode !== undefined) els.rtSel.value = p.rt_mode;
@@ -548,6 +558,9 @@ function collect() {
     crowd_density: els.crowdSel.value,
     perf_overlay: els.perfOverlaySel.value,
     overlay_theme: els.overlayThemeSel.value,
+    frame_batch_pool: els.batchPoolSel.value,
+    subrender_workers: els.subrenderWorkersSel.value,
+    pipeline_workers: els.pipelineWorkersSel.value,
     panel_key: els.panelKeySel.value,
     dlss_preset: els.dlssPresetInput.value.trim(),
     ultrawide: els.ultrawideToggle.checked,
@@ -665,6 +678,7 @@ function collect() {
     water_reflection_res_x: els.water_reflection_res_xSel.value,
     water_reflection_res_y: els.water_reflection_res_ySel.value,
     matrix_rain: els.rainToggle.checked,
+    patch_mod_branding: els.patchModsToggle.checked,
     saves_data_dir: els.savesDataDirIn.value,
   };
 }
@@ -697,6 +711,9 @@ function apply(settings) {
   els.crowdSel.value = settings.crowd_density || "";
   els.perfOverlaySel.value = settings.perf_overlay || "";
   els.overlayThemeSel.value = settings.overlay_theme || "crown";
+  els.batchPoolSel.value = settings.frame_batch_pool || "";
+  els.subrenderWorkersSel.value = settings.subrender_workers || "";
+  els.pipelineWorkersSel.value = settings.pipeline_workers || "";
   els.panelKeySel.value = settings.panel_key || "";
   els.dlssPresetInput.value = settings.dlss_preset || "";
   els.ultrawideToggle.checked = settings.ultrawide === true;
@@ -814,6 +831,7 @@ function apply(settings) {
   els.water_reflection_res_xSel.value = settings.water_reflection_res_x || "";
   els.water_reflection_res_ySel.value = settings.water_reflection_res_y || "";
   els.rainToggle.checked = settings.matrix_rain !== false;
+  els.patchModsToggle.checked = settings.patch_mod_branding !== false;
   if (els.rainToggle2) els.rainToggle2.checked = els.rainToggle.checked;
   els.savesDataDirIn.value = settings.saves_data_dir || "";
 }
@@ -1231,7 +1249,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("refreshLog").addEventListener("click", refreshLog);
   $("refreshStatus").addEventListener("click", refreshSetup);
 
-  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "perfOverlaySel", "overlayThemeSel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2"].forEach((id) =>
+  ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "batchPoolSel", "subrenderWorkersSel", "perfOverlaySel", "overlayThemeSel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "pipelineWorkersSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2", "patchModsToggle"].forEach((id) =>
     $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
   );
 

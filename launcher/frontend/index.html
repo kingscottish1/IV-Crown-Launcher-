@@ -296,6 +296,25 @@
               <option value="10">10% — smooth crowds</option>
             </select>
           </div>
+          <div>
+            <label class="label" for="batchPoolSel">Frame batch pool (render speed)</label>
+            <select id="batchPoolSel">
+              <option value="">Core default (12)</option>
+              <option value="16">16</option>
+              <option value="24">24 — faster frames</option>
+              <option value="32">32 — max</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="subrenderWorkersSel">Render recording threads</label>
+            <select id="subrenderWorkersSel">
+              <option value="">Core default (scales with CPU)</option>
+              <option value="8">8 — max</option>
+              <option value="7">7</option>
+              <option value="6">6</option>
+              <option value="5">5 — title default</option>
+            </select>
+          </div>
                   <div>
           <label class="label" for="overlayThemeSel">F10 menu / F9 overlay theme</label>
           <select id="overlayThemeSel">
@@ -501,7 +520,17 @@
             <option value="base">Base</option>
             <option value="all">All (+quad variants)</option>
           </select></div>
-          <div><label class="label" for="inWorldWorkersSel">Pipeline workers after startup</label><select id="inWorldWorkersSel">
+                  <div>
+          <label class="label" for="pipelineWorkersSel">Pipeline compile workers</label>
+          <select id="pipelineWorkersSel">
+            <option value="">Core default</option>
+            <option value="8">8</option>
+            <option value="12">12</option>
+            <option value="16">16</option>
+            <option value="24">24 — fastest prep (more RAM while compiling)</option>
+          </select>
+        </div>
+<div><label class="label" for="inWorldWorkersSel">Pipeline workers after startup</label><select id="inWorldWorkersSel">
             <option value="">Startup count</option>
             <option value="1">1</option>
             <option value="2">2</option>
@@ -1108,6 +1137,7 @@
         <span class="label">Mods folder</span>
         <div id="modsStatus" class="hint">checking mods…</div>
         <div class="row" style="margin-top: 8px"><button id="modsOpenBtn" class="small">Open mods folder</button></div>
+        <label class="check"><input id="patchModsToggle" type="checkbox" checked /> Rebrand mod menus (swap VODKA text to Crown inside .asi mods at launch — originals backed up)</label>
         <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. Kerosene places (below) install into this folder.</div>
       </section>
 

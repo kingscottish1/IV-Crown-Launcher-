@@ -61,6 +61,9 @@ struct Settings {
     perf_overlay: String,
     overlay_theme: String,
     saves_data_dir: String,
+    frame_batch_pool: String,
+    subrender_workers: String,
+    pipeline_workers: String,
     panel_key: String,
     dlss_preset: String,
     ultrawide: bool,
@@ -182,6 +185,7 @@ struct Settings {
     water_reflection_res_y: String,
     /// UI-only: Matrix rain background on/off.
     matrix_rain: bool,
+    patch_mod_branding: bool,
 }
 
 impl Default for Settings {
@@ -215,6 +219,9 @@ impl Default for Settings {
             perf_overlay: String::new(),
             overlay_theme: "crown".to_string(),
             saves_data_dir: String::new(),
+            frame_batch_pool: String::new(),
+            subrender_workers: String::new(),
+            pipeline_workers: String::new(),
             panel_key: String::new(),
             dlss_preset: String::new(),
             ultrawide: false,
@@ -332,6 +339,7 @@ impl Default for Settings {
             water_reflection_res_x: String::new(),
             water_reflection_res_y: String::new(),
             matrix_rain: true,
+            patch_mod_branding: true,
         }
     }
 }
@@ -398,9 +406,22 @@ fn find_core(over: &str) -> Option<PathBuf> {
 const BRAND_REPLACEMENTS: &[(&[u8], &[u8])] = &[
     (b"VODKA", b"CROWN"),
     (b"Vodka", b"Crown"),
+    (b"vodka-launcher.exe", b"crown-launcher.exe"),
+    (b"vodka-manifest-", b"crown-manifest-"),
+    (b"vodka-win64.zip", b"crown-win64.zip"),
+    (b"vodka.exe", b"crown.exe"),
+    (b"vodka.pdb", b"crown.pdb"),
+    (b"vodka build", b"crown build"),
+    (b"vodka run", b"crown run"),
     (b"V\x00O\x00D\x00K\x00A\x00", b"C\x00R\x00O\x00W\x00N\x00"),
     (b"V\x00o\x00d\x00k\x00a\x00", b"C\x00r\x00o\x00w\x00n\x00"),
 ];
+
+fn patch_fingerprint(bytes: &[u8]) -> String {
+    // v2: broader (lowercase display-phrase) swaps than v1 -- the
+    // version bump makes existing crown.exe copies get re-patched.
+    format!("v2:{}:{:016x}", bytes.len(), fnv1a64(bytes))
+}
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
@@ -446,6 +467,81 @@ fn count_bytes(hay: &[u8], needle: &[u8]) -> usize {
     count
 }
 
+/// Brand words swapped inside .asi mods (any casing): mod menus
+/// drawn by a mod itself carry the old name in the mod's own binary,
+/// which the core patch cannot reach. Same-length swaps only.
+const MOD_BRAND_REPLACEMENTS: &[(&[u8], &[u8])] = &[
+    (b"VODKA", b"CROWN"),
+    (b"Vodka", b"Crown"),
+    (b"vodka", b"crown"),
+    (b"V\x00O\x00D\x00K\x00A\x00", b"C\x00R\x00O\x00W\x00N\x00"),
+    (b"V\x00o\x00d\x00k\x00a\x00", b"C\x00r\x00o\x00w\x00n\x00"),
+];
+
+fn collect_asi_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth == 0 {
+        return;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            collect_asi_files(&p, depth - 1, out);
+        } else if p
+            .extension()
+            .map(|e| e.eq_ignore_ascii_case("asi"))
+            .unwrap_or(false)
+        {
+            out.push(p);
+        }
+    }
+}
+
+/// Rebrands mod menus: patches VODKA words to Crown inside .asi
+/// files under the mods folder (depth 2), keeping the first-seen
+/// original as `<name>.asi.crown-backup` beside it (restore by
+/// renaming the backup back over the .asi). Already-patched files
+/// contain no brand words, so repeat launches are no-ops. Returns a
+/// report line per patched file.
+fn patch_mod_branding(mods_dir: &Path) -> Vec<String> {
+    let mut patched = Vec::new();
+    if !mods_dir.is_dir() {
+        return patched;
+    }
+    let mut files = Vec::new();
+    collect_asi_files(mods_dir, 2, &mut files);
+    for path in files {
+        let bytes = match fs::read(&path) {
+            Ok(b) => b,
+            Err(_) => continue,
+        };
+        let mut swapped = bytes.clone();
+        let mut count = 0usize;
+        for (from, to) in MOD_BRAND_REPLACEMENTS {
+            count += replace_all_bytes(&mut swapped, from, to);
+        }
+        if count == 0 {
+            continue;
+        }
+        let backup = path.with_extension("asi.crown-backup");
+        if !backup.exists() && fs::copy(&path, &backup).is_err() {
+            continue;
+        }
+        let tmp = path.with_extension("asi.crown-tmp");
+        if fs::write(&tmp, &swapped).is_err() {
+            continue;
+        }
+        let _ = fs::remove_file(&path);
+        if fs::rename(&tmp, &path).is_ok() {
+            patched.push(format!("{} ({count} brand words)", path.display()));
+        }
+    }
+    patched
+}
+
 /// Creates/refreshes `crown.exe` beside the stock `vodka.exe` with
 /// the VODKA display words swapped to Crown (same byte lengths), so
 /// the in-game F9/F10 overlays stop saying VODKA. The stock binary
@@ -455,7 +551,7 @@ fn count_bytes(hay: &[u8], needle: &[u8]) -> usize {
 /// failure falls back to launching the stock core.
 fn patch_core_copy(stock: &Path, target: &Path) -> Result<(), String> {
     let bytes = fs::read(stock).map_err(|e| format!("read {}: {e}", stock.display()))?;
-    let fingerprint = format!("{}:{:016x}", bytes.len(), fnv1a64(&bytes));
+    let fingerprint = patch_fingerprint(&bytes);
     let marker = target.with_file_name("crown-core-patch.txt");
     if target.is_file() {
         if let Ok(m) = fs::read_to_string(&marker) {
@@ -880,6 +976,9 @@ fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     env_set(cmd, "LARP_CROWD_DENSITY", &settings.crowd_density);
     env_set(cmd, "LARP_PERF_OVERLAY", &settings.perf_overlay);
     env_set(cmd, "LARP_OVERLAY_THEME", overlay_theme_spec(&settings.overlay_theme));
+    env_set(cmd, "LARP_FRAME_BATCH_POOL", &settings.frame_batch_pool);
+    env_set(cmd, "LARP_SUBRENDER_WORKERS", &settings.subrender_workers);
+    env_set(cmd, "LARP_PIPELINE_WORKERS", &settings.pipeline_workers);
     env_set(cmd, "LARP_PANEL_KEY", &settings.panel_key);
     env_set(cmd, "LARP_DLSS_PRESET", &settings.dlss_preset);
     if settings.aniso == "off" {
@@ -1062,6 +1161,21 @@ fn launch(
          beside this launcher — or set a core override.",
     )?;
 
+    let mut mod_note = String::new();
+    if settings.patch_mod_branding {
+        let mods_dir = match std::env::var("LARP_MODS_DIR") {
+            Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+            _ => core
+                .parent()
+                .map(|d| d.join("mods"))
+                .unwrap_or_else(|| PathBuf::from("mods")),
+        };
+        let patched = patch_mod_branding(&mods_dir);
+        if !patched.is_empty() {
+            mod_note = format!(" Rebranded mod menu(s): {}", patched.join("; "));
+        }
+    }
+
     let game_file = resolve_game_file(&settings)?;
 
     let mut cmd = Command::new(&core);
@@ -1091,7 +1205,7 @@ fn launch(
     // the tray icon brings Crown forward mid-game instead.
     let _ = app.global_shortcut().unregister("F10");
     Ok(format!(
-        "Launched core pid {pid} ({}) — output: {}",
+        "Launched core pid {pid} ({}) — output: {}{mod_note}",
         core.display(),
         log_path().display()
     ))
@@ -2555,7 +2669,7 @@ fn everything_log(settings: Settings) -> String {
                             "CROWN words in crown.exe: {}\n",
                             count_bytes(&tb, b"CROWN") + count_bytes(&tb, b"Crown")
                         ));
-                        let fp = format!("{}:{:016x}", sb.len(), fnv1a64(&sb));
+                        let fp = patch_fingerprint(&sb);
                         let marker = target.with_file_name("crown-core-patch.txt");
                         let m = fs::read_to_string(&marker).unwrap_or_default();
                         out.push_str(&format!(
@@ -2570,6 +2684,34 @@ fn everything_log(settings: Settings) -> String {
             None => {
                 out.push_str("no stock vodka.exe beside launcher (custom core path?)\n");
             }
+        }
+    }
+    out.push_str("\n-- mod menu branding (.asi scan, read-only) --\n");
+    {
+        let mods_dir = match std::env::var("LARP_MODS_DIR") {
+            Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+            _ => core_dir.join("mods"),
+        };
+        out.push_str(&format!("mods dir: {}\n", mods_dir.display()));
+        out.push_str(&format!(
+            "patch_mod_branding setting: {}\n",
+            settings.patch_mod_branding
+        ));
+        let mut files = Vec::new();
+        collect_asi_files(&mods_dir, 2, &mut files);
+        if files.is_empty() {
+            out.push_str("(no .asi mods found)\n");
+        }
+        for f in &files {
+            let n = fs::read(f)
+                .map(|b| {
+                    MOD_BRAND_REPLACEMENTS
+                        .iter()
+                        .map(|(from, _)| count_bytes(&b, from))
+                        .sum::<usize>()
+                })
+                .unwrap_or(0);
+            out.push_str(&format!("{}: {n} brand word(s) left\n", f.display()));
         }
     }
     push_json_section(&mut out, "system", &system_info());
