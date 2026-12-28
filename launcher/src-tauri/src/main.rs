@@ -3001,13 +3001,16 @@ fn error_report() -> ErrorReport {
             lines_scanned += 1;
             let low = line.to_lowercase();
             let is_hitch = low.contains("hitch:");
-            let is_error = low.contains("error")
-                || low.contains("panic")
-                || low.contains("fatal")
-                || low.contains("crash")
-                || low.contains("exception")
-                || low.contains("access violation")
-                || low.contains("failed to");
+            // "crash report: another exception filter took its place"
+            // is the handler-install line at every startup, not a crash.
+            let is_error = !low.contains("exception filter")
+                && (low.contains("error")
+                    || low.contains("panic")
+                    || low.contains("fatal")
+                    || low.contains("crash")
+                    || low.contains("exception")
+                    || low.contains("access violation")
+                    || low.contains("failed to"));
             if is_error {
                 errors.push(line.trim().to_string());
             } else if is_hitch {
