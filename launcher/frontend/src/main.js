@@ -385,7 +385,7 @@ const HELP_TEXT = {
     errorCopyBtn: "Copies the full error report — setup problems, every error/warning line found, frontend errors, scanned files and diagnostics — ready to paste into the Crown chat.",
     errorList: "All problems found: setup problems first, then log errors (red), then warnings (amber). Frame hitches are counted with the worst few shown instead of spamming every line.",
     savesPickBtn: "Pick any folder by hand (e.g. where the old VODKA launcher kept its data). Crown points the core at it with LARP_DATA_DIR so those saves load. Use this if auto-find picked the wrong folder.",
-    modsStatus: "The mods folder the kingscottish1 mod menu uses, and how many .asi mod files are in it.",
+    modsStatus: "The mods folder the kingscottish mod menu uses, and how many .asi mod files are in it.",
     modsOpenBtn: "Open the mods folder in Explorer.",
     rainToggle2: "Same Matrix rain switch as the header. Pure looks, tiny CPU cost, pauses while hidden.",
     launcherSavesBtn: "Open the saves/data folder in Explorer.",
@@ -393,7 +393,7 @@ const HELP_TEXT = {
     launcherDataBtn: "Open the core data folder in Explorer.",
     launcherLogBtn: "Open the folder with Crown logs in Explorer.",
     launcherQuitBtn: "Quits the Crown launcher itself (the game keeps running if it is up — use Stop game first if you want it closed too).",
-  placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed kingscottish1 locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
+  placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed kingscottish locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -528,8 +528,8 @@ async function refreshPlaces() {
       ? "Pack: " + fmt(p.total) + " places — " + fmt(p.homes) + " homes, " + fmt(p.businesses) + " businesses, " + fmt(p.shops) + " shops, " + fmt(p.food_drink) + " food & drink, " + fmt(p.hotels) + " hotels."
       : "Places pack not found beside the launcher (mods/Kerosene/locations.txt).";
     line += p.installed
-      ? " Installed kingscottish1 table: " + fmt(p.installed_entries) + " entries (" + p.installed_path + ")."
-      : " kingscottish1 places file not installed yet at " + p.installed_path + " — Install the kingscottish1 mod via the Mods button first, then press the install button below.";
+      ? " Installed kingscottish table: " + fmt(p.installed_entries) + " entries (" + p.installed_path + ")."
+      : " kingscottish places file not installed yet at " + p.installed_path + " — Install the kingscottish mod via the Mods button first, then press the install button below.";
     els.placesStatus.textContent = line;
   } catch (e) { /* advisory */ }
 }
@@ -1039,7 +1039,7 @@ async function refreshSaves() {
     els.savesStatus.textContent = bits.join("\n");
     els.modsStatus.textContent = s.mods_exists
       ? `Mods folder: ${s.mods_dir} (${s.asi_count} .asi mod file(s) found).`
-      : `Mods folder not found yet: ${s.mods_dir} — install the kingscottish1 mod from the checklist (Game tab) or create it beside the core.`;
+      : `Mods folder not found yet: ${s.mods_dir} — install the kingscottish mod from the checklist (Game tab) or create it beside the core.`;
     const box = els.savesCandidates;
     box.innerHTML = "";
     async function chooseSaves(path) {

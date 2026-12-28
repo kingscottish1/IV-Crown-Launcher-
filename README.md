@@ -406,3 +406,82 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 - **GIMZZY** (`GimzzyLarpSrcV3.0.0`, GPL-3.0-or-later) provided the audio crackling fix suite (MMCSS `"Pro Audio"` + `THREAD_PRIORITY_TIME_CRITICAL`, x86_64 MXCSR FTZ+DAZ denormal flushing, 60 ms XMA decoded-ahead lead buffer, pooled XMA/Opus buffers, non-blocking refill, 50 ms dry-hold), RAM/VRAM leak & settle-hitch cures (`drivercache` NVIDIA DXCache working-set trimmer, `sweepfree`, `cardwait`, placed-view shape ring & descriptor normalization), GPU overlap/RT improvements (`sendprep`, `placeline`, `LARP_RT_FAST_TRACE`), and `larp-shader` passes (`meshexact`, `interphigh`, `f16native`).
 - **DropItLikeItsHot** (DILIH, `RicerBoy/DropItLikeItsHot`, GPL-3.0-or-later) provided `LARP_FILLED_LEVELS` (`#764`) and `DILIH_CULL_FIRST` (`cullwatch`), ported as `cullfirst` (`LARP_CULL_FIRST`) to wait for depth-pyramid and culling pipelines.
 - **MiniXS** (`Androtim/MiniXS`, GPL-3.0-or-later) and **Boxon** (`CaullenOmdahl/Boxon`, GPL-3.0-or-later) provided the `descriptor::remake` / `with_host_or_pending` fixes (`#469`/`#471`) and 64-way address-striped `watch.rs` + 4 KiB dirty tracking + 2 MiB `cold_skip` + hybrid `frame.rs` spin-sleep + dynamic MMCSS `"Games"` worker boost (`MiniXS #482`).
+
+---
+
+## Crown launcher — all added features (by kingscottish1)
+
+> Everything below is the **Crown desktop launcher** (`launcher/`, built by `build-crown.bat`) and its bundled content, added on top of the Crown core described above. Built low-footprint first — RTX 3060 + a single 16 GB stick — with every dial in your hands.
+
+### Download & build — one ZIP, double-click
+
+- Fresh ZIP → unzip → double-click **`build-crown.bat`**. It auto-downloads anything missing from official sources only (Rust via rustup, Node.js LTS, WebView2, Visual Studio C++ Build Tools + Windows SDK), then builds `crown-launcher.exe` beside the repo. No manual installs, no git commands.
+
+### Interface
+
+- GTA sunset theme (neon pink / violet / cyan) over a live Matrix-rain backdrop
+- Wavy pill buttons with travelling sheen + press depth; flowing tab pills; glowing switch toggles; futuristic dropdowns
+- Tabs keep everything sorted: **Launcher · Graphics · Performance · Advanced · Mods · Saves · System**
+- **Hover help on every control** — a plain-English line explains each dial before you touch it
+- Draw distance / traffic / crowd are drag **sliders** with live % readouts (leftmost = core default)
+- Closes to the **tray**; **F10** brings it back and can stop the game — near-zero background footprint
+
+### Presets & quick profiles
+
+- Console presets: Potato · Low-RAM · RTX 3060 Low-VRAM · Series S · Series X · Smooth · Ultra · **PS5 Pro** (max-quality preset name riding Series X)
+- One-tap quick profiles: **Max FPS · Performance · Stable driving** (anti-crash fast-travel setup) **· Balanced · Quality · Custom** — presets only pre-fill; every dial stays tweakable
+
+### Launch & monitoring
+
+- **Live run timer** on Launch (`Running MM:SS`, flips to `Last run MM:SS` on exit/crash — handy for reports)
+- **Prepare shaders** with live timer + **progress bar** (real shader counts from the core log; cache-growth estimate between runs)
+- Core output captured to `crown-last-run.log`; stray console windows auto-hidden (never killed)
+
+### Settings — 149 dials, all in the UI, none in code
+
+- Resolution/refresh, console mode, upscaler (DLSS/FSR/XeSS + render scale + sharpening), frame generation 2× (DLSS/FSR/XeSS), ray reconstruction & reflections, texture detail/sharpness/anisotropy
+- Performance sliders plus frame batch pool / subrender / pipeline workers (source-verified core dials)
+- Streaming safety: texture streaming speed rule, **RAM floor for GPU copies** (single-stick guard), DirectStorage cache size + min-free guard, adaptive mip limits
+- Advanced drawer: colour, HDR, overlay themes/keys, worker counts, cache sizes, per-quality ini keys — applied at launch; **game files are never edited**
+
+### Crown core branding
+
+- Launches a same-folder copy renamed to **`crown.exe`** with display text patched VODKA → Crown, so **F9/F10 say Crown**; your stock `vodka.exe` is never modified
+- Same backup-first display patching for installed `.asi` mod menus (restorable from `.crown-backup`)
+
+### The mod menu — kingscottish (in-game)
+
+- Ships a **kingscottish theme** for the mod menu: neon sunset colours, banner logo replaced with the kingscottish banner, `kerosene.gg` site text hidden — installed automatically at launch (backup-first `settings.ini` swap)
+- The binary banner-title slot is repacked to the 12-letter name **kingscottish** (byte-exact; neighbouring labels preserved). Internal config keys, paths and workshop URL stay untouched — renaming those would break the mod
+- **Crown Places:** 1,414 real locations (homes, businesses, shops, restaurants, hotels…) merged data-only into the menu's table with backup — open the menu → Teleport → Locations
+- Mods tab also has a clean **No mods** low-RAM mode and mod-folder status
+
+### Crown Properties — buy businesses & houses
+
+- **801 purchasable properties** from Crown Places (331 businesses · 216 shops · 160 food & drink · 94 homes) with deterministic prices ($60k–$8.3M by type and area)
+- Registry cash starting at $1,000,000; **Buy / Sell (90% refund)** persisted in `crown-properties.json` beside the launcher
+- In-game buy prompts + daily income via a ViceHook plugin: fully designed in [`docs/CROWN-PROPERTIES.md`](docs/CROWN-PROPERTIES.md) (the 307-function ViceHook API was audited from the shipped DLL)
+
+### Saves — your old VODKA saves just work
+
+- Auto-find scores candidate folders by actual save files, uses the richest one, and warns if an even richer folder exists; manual picker as fallback
+
+### Problems scanner + Everything Log
+
+- **Problems scanner** (System tab): every error/warning line from all logs extracted and colour-grouped, plus setup problems (missing core/game/runtimes, low disk, low RAM). Auto-scans on startup and when the game exits
+- **Copy error report**: setup problems + log errors + frontend errors + diagnostics in one paste
+- **Everything Log**: system, setup, saves, caches, settings and log tails in a single copy-paste report for the chat
+- Diagnostics include **free-disk readouts** (core drive + system drive)
+
+### Performance notes (16 GB single-stick PCs)
+
+- Use **Stable driving** for fast travel; keep **~20 GB free on C:** for the pagefile (a bigger custom pagefile on C: is the free crash-fix); close heavy apps before launching
+- RAM floor 2048 MB + Title-default texture streaming speed stop the thrash/crash spiral
+- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
+
+### Safety
+
+- Crown never edits, moves or deletes game files. It writes only its own settings beside the exe, core data/cache folders, and backup-first edits inside the mods folder (locations merge, theme install, display-text patches — each restorable from `.crown-backup`)
+- Runtime DLL installs are SHA-256 + Authenticode verified (`scripts/get-runtimes.ps1`)
+
+**Socials:** [GitHub](https://github.com/kingscottish1) · [TikTok](https://www.tiktok.com/@kingscottish1live) · [Facebook](https://www.facebook.com/KingScottishWully/) — also linked in the launcher footer.

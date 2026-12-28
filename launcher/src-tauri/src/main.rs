@@ -476,6 +476,10 @@ const MOD_BRAND_REPLACEMENTS: &[(&[u8], &[u8])] = &[
     (b"vodka", b"crown"),
     (b"V\x00O\x00D\x00K\x00A\x00", b"C\x00R\x00O\x00W\x00N\x00"),
     (b"V\x00o\x00d\x00k\x00a\x00", b"C\x00r\x00o\x00w\x00n\x00"),
+    // Mod-menu title slot in Kerosene.asi: adjacent strings share one
+    // 20-byte cluster; repacked so the 12-letter name + terminator
+    // leaves the neighbouring "Active" label byte-identical.
+    (b"Kerosene\x00\x00\x00\x00Active\x00\x00", b"kingscottish\x00Active\x00"),
 ];
 
 fn collect_asi_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -506,12 +510,12 @@ fn collect_asi_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 /// renaming the backup back over the .asi). Already-patched files
 /// contain no brand words, so repeat launches are no-ops. Returns a
 /// report line per patched file.
-const KINGSCOTTISH1_THEME_INI: &str =
-    include_str!("../../../mods/Kerosene/themes/kingscottish1.ini");
-const KINGSCOTTISH1_LOGO_PNG: &[u8] =
-    include_bytes!("../../../mods/Kerosene/themes/kingscottish1-logo.png");
+const KINGSCOTTISH_THEME_INI: &str =
+    include_str!("../../../mods/Kerosene/themes/kingscottish.ini");
+const KINGSCOTTISH_LOGO_PNG: &[u8] =
+    include_bytes!("../../../mods/Kerosene/themes/kingscottish-logo.png");
 
-/// Installs the kingscottish1 mod-menu theme (banner logo + theme
+/// Installs the kingscottish mod-menu theme (banner logo + theme
 /// name, kerosene.gg site text hidden) into the installed mods
 /// folder and points its settings.ini at it. Backup-first like
 /// patch_mod_branding; settings.ini belongs to the menu itself.
@@ -520,24 +524,24 @@ const KINGSCOTTISH1_LOGO_PNG: &[u8] =
 /// paths, workshop URL) deliberately stay byte-identical: renaming
 /// those would break the mod, and the 8-char title slot cannot
 /// safely hold the longer name in place.
-fn ensure_kingscottish1_theme(mods_dir: &Path) -> Vec<String> {
+fn ensure_kingscottish_theme(mods_dir: &Path) -> Vec<String> {
     let mut notes = Vec::new();
     let themes_dir = mods_dir.join("Kerosene").join("themes");
     if fs::create_dir_all(&themes_dir).is_ok() {
-        let theme_path = themes_dir.join("kingscottish1.ini");
-        let logo_path = themes_dir.join("kingscottish1-logo.png");
-        if fs::read_to_string(&theme_path).unwrap_or_default() != KINGSCOTTISH1_THEME_INI {
-            if fs::write(&theme_path, KINGSCOTTISH1_THEME_INI).is_ok() {
-                notes.push("kingscottish1 mod-menu theme installed.".to_string());
+        let theme_path = themes_dir.join("kingscottish.ini");
+        let logo_path = themes_dir.join("kingscottish-logo.png");
+        if fs::read_to_string(&theme_path).unwrap_or_default() != KINGSCOTTISH_THEME_INI {
+            if fs::write(&theme_path, KINGSCOTTISH_THEME_INI).is_ok() {
+                notes.push("kingscottish mod-menu theme installed.".to_string());
             }
         }
-        if fs::read(&logo_path).unwrap_or_default() != KINGSCOTTISH1_LOGO_PNG {
-            let _ = fs::write(&logo_path, KINGSCOTTISH1_LOGO_PNG);
+        if fs::read(&logo_path).unwrap_or_default() != KINGSCOTTISH_LOGO_PNG {
+            let _ = fs::write(&logo_path, KINGSCOTTISH_LOGO_PNG);
         }
     }
     let settings_path = mods_dir.join("Kerosene").join("settings.ini");
     if let Ok(text) = fs::read_to_string(&settings_path) {
-        if !text.contains("theme_file=kingscottish1.ini") {
+        if !text.contains("theme_file=kingscottish.ini") {
             let backup = mods_dir.join("Kerosene").join("settings.ini.crown-backup");
             if !backup.exists() {
                 let _ = fs::copy(&settings_path, &backup);
@@ -546,17 +550,17 @@ fn ensure_kingscottish1_theme(mods_dir: &Path) -> Vec<String> {
             let mut replaced = false;
             for line in text.lines() {
                 if line.starts_with("theme_file=") {
-                    out.push("theme_file=kingscottish1.ini".to_string());
+                    out.push("theme_file=kingscottish.ini".to_string());
                     replaced = true;
                 } else {
                     out.push(line.to_string());
                 }
             }
             if !replaced {
-                out.push("theme_file=kingscottish1.ini".to_string());
+                out.push("theme_file=kingscottish.ini".to_string());
             }
             if fs::write(&settings_path, out.join("\n") + "\n").is_ok() {
-                notes.push("Mod menu now uses the kingscottish1 theme.".to_string());
+                notes.push("Mod menu now uses the kingscottish theme.".to_string());
             }
         }
     }
@@ -1228,7 +1232,7 @@ fn launch(
                 .unwrap_or_else(|| PathBuf::from("mods")),
         };
         let mut patched = patch_mod_branding(&mods_dir);
-        patched.extend(ensure_kingscottish1_theme(&mods_dir));
+        patched.extend(ensure_kingscottish_theme(&mods_dir));
         if !patched.is_empty() {
             mod_note = format!(" Rebranded mod menu(s): {}", patched.join("; "));
         }
