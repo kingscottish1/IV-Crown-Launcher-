@@ -204,15 +204,99 @@ function applyPresetHint() {
   $("presetHint").textContent = hint ? hint.text : "";
 }
 
-function updateProfileSummary() {
-  const prof =
-    els.preset.value === "ps5pro" ? "PS5 Pro look (Series X)" :
+function presetShortLabel() {
+  return els.preset.value === "ps5pro" ? "PS5 Pro look (Series X)" :
     els.preset.value === "series-x" || els.preset.value === "ultra" ? "Series X" :
     els.preset.value === "custom" ? "Custom" : "Series S";
+}
+
+// What the current mix came from ("Performance", a saved profile name…).
+// Editing any dial afterwards flips it to Custom (see markCustom).
+let settingsOrigin = "";
+let settingsOriginBase = "";
+
+function markOrigin(name) {
+  settingsOrigin = name || "";
+  settingsOriginBase = settingsOrigin;
+}
+
+function markCustom() {
+  if (!settingsOrigin || settingsOrigin === "Custom") return;
+  settingsOriginBase = settingsOrigin;
+  settingsOrigin = "Custom";
+  els.preset.value = "custom";
+  refreshConsoleButtons();
+}
+
+function snapshotControls() {
+  const snap = {};
+  document.querySelectorAll("select, input").forEach((el) => {
+    if (el.id) snap[el.id] = el.type === "checkbox" ? el.checked : el.value;
+  });
+  return snap;
+}
+
+function flashChangedControls(before) {
+  document.querySelectorAll("select, input").forEach((el) => {
+    if (!el.id || !(el.id in before)) return;
+    const now = el.type === "checkbox" ? el.checked : el.value;
+    if (now !== before[el.id]) {
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 1700);
+    }
+  });
+}
+
+function profileStatus(msg, ok) {
+  const el = $("profileStatus");
+  if (el) { el.textContent = msg; el.className = "hint " + (ok ? "ok-line" : "warn-line"); }
+}
+
+function updateProfileSummary() {
+  const base = presetShortLabel();
+  let active = base;
+  if (settingsOrigin === "Custom") {
+    active = settingsOriginBase && settingsOriginBase !== "Custom"
+      ? "Custom (edited from " + settingsOriginBase + ")" : "Custom";
+  } else if (settingsOrigin) {
+    active = settingsOrigin;
+  }
   const res = els.resolution.value.trim() || "core default";
   const fps = els.frameRate.value.trim() ? els.frameRate.value.trim() + " FPS cap" : "no cap";
   $("profileSummary").textContent =
-    "Profile: " + prof + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off");
+    "Active: " + active + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off") +
+    (settingsOrigin === "Custom" ? " · pick a preset or quick profile to reset the mix" : "");
+  updateLaunchSummary();
+}
+
+// Rough VRAM estimate for the summary bar — deliberately a wide range,
+// labelled rough. Resolution base, texture-detail & render-scale
+// multipliers, FG / RR add-ons.
+function updateLaunchSummary() {
+  const el = $("launchSummary");
+  if (!el) return;
+  const hint = PRESET_HINTS[els.preset.value];
+  const resText = els.resolution.value.trim() || (hint && hint.resolution) || "title default";
+  let base = 4.2;
+  if (/2160|4k/i.test(resText)) base = 9.5;
+  else if (/1440/.test(resText)) base = 6.8;
+  else if (/720/.test(resText)) base = 2.6;
+  const tex = els.texDetailSel.value || "";
+  if (/2 levels/i.test(tex)) base *= 0.55;
+  else if (/1 level/i.test(tex)) base *= 0.75;
+  else if (/full/i.test(tex)) base *= 1.1;
+  const rsMult = { "1/2": 0.6, "2/3": 0.75, "3/4": 0.85, "5/6": 0.92, "7/8": 0.96, "9/10": 0.98 }[els.renderScaleSel.value || ""];
+  if (rsMult) base *= rsMult;
+  let est = base;
+  if (els.fgSel.value && els.fgSel.value !== "off") est += 1.3;
+  if (els.rrToggle.checked) est += 0.8;
+  const lo = (est * 0.75).toFixed(1), hi = (est * 1.25).toFixed(1);
+  const up = els.upscalerSel.value ? els.upscalerSel.value.toUpperCase() : "core default upscaler";
+  const fg = els.fgSel.value && els.fgSel.value !== "off" ? "FG " + els.fgSel.value : "FG off";
+  el.textContent = "Next launch: " + presetShortLabel() + " · " + resText + " · " + up + " · " + fg +
+    " — est. " + lo + "–" + hi + " GB VRAM (rough). Launch dials apply on launch; F10-live dials (densities, FG, gamma…) also tweak instantly in game with F10.";
 }
 
 const HELP_TEXT = {
@@ -432,6 +516,7 @@ function refreshConsoleButtons() {
 }
 
 function applyPresetSelection(keepFields) {
+  const before = snapshotControls();
   const hint = PRESET_HINTS[els.preset.value];
   if (hint && !keepFields) {
     els.resolution.value = hint.resolution;
@@ -439,6 +524,8 @@ function applyPresetSelection(keepFields) {
     applyHintExtras(hint);
   }
   applyPresetHint();
+  flashChangedControls(before);
+  markOrigin(presetShortLabel());
   updateProfileSummary();
   refreshConsoleButtons();
 }
@@ -481,6 +568,7 @@ function applyHintExtras(hint) {
 function applyQuickProfile(key) {
   const p = QUICK_PROFILES[key];
   if (!p) return;
+  const before = snapshotControls();
   els.preset.value = p.preset;
   const hint = PRESET_HINTS[p.preset];
   if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
@@ -514,9 +602,12 @@ function applyQuickProfile(key) {
     if (p.dark_edges !== undefined) els.darkEdgesToggle.checked = p.dark_edges;
     if (p.heat_haze !== undefined) els.heatHazeToggle.checked = p.heat_haze;
   }
+  flashChangedControls(before);
+  const pretty = { maxfps: "Max FPS", performance: "Performance", stable: "Stable driving", balanced: "Balanced", quality: "Quality", custom: "Custom" }[key] || p.label || key;
+  markOrigin(pretty);
   updateProfileSummary();
   save();
-  setStatus("Profile applied: " + (p.label || key) + " — tweak anything, then Launch.");
+  setStatus("Profile applied: " + pretty + " — changed dials flash pink; tweak anything and it becomes Custom.");
 }
 
 
@@ -1314,6 +1405,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
 
   els.preset.addEventListener("change", () => applyPresetSelection(false));
   applyPresetHint();
+  markOrigin(presetShortLabel());
   updateProfileSummary();
   refreshConsoleButtons();
   els.coreOverride.addEventListener("change", refreshCore);
@@ -1350,6 +1442,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
             const el = $("f10SyncNote");
             if (el) el.textContent = note;
             apply(await invoke("load_settings"));
+            updateProfileSummary();
           }
         }
       } catch (e) { /* advisory */ } finally { runChecking = false; }
@@ -1584,7 +1677,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("refreshStatus").addEventListener("click", refreshSetup);
 
   ["preset", "resolution", "frameRate", "pacing", "noMods", "highPriority", "upscalerSel", "fgSel", "fgGenSel", "texDetailSel", "texSharpSel", "sharpenSel", "displaySel", "anisoSel", "rrToggle", "rawToggle", "fullReflToggle", "reflexSel", "vsyncSel", "renderScaleSel", "drawSel", "trafficSel", "crowdSel", "batchPoolSel", "subrenderWorkersSel", "perfOverlaySel", "overlayThemeSel", "panelKeySel", "dlssPresetInput", "ultrawideToggle", "letterboxToggle", "hdrToggle", "asyncToggle", "prepareModeSel", "streamSel", "adaptiveToggle", "hitchToggle", "rtSel", "colorFilterSel", "dlssJitterSel", "menuScaleSel", "panelScaleSel", "panelPosSel", "overlayOpacitySel", "hdrPaperSel", "warpReachSel", "swapBuffersSel", "presentInflightSel", "reflexSleepSel", "slReflexSleepSel", "rrPresetSel", "rrHoldSel", "keepPipelinesSel", "pipelineWorkersSel", "inWorldWorkersSel", "keptMipsSel", "dstorageCacheSel", "cardHeapSel", "geomChunkSel", "ramFloorSel", "dofToggle", "vignetteToggle", "aimVignetteToggle", "darkEdgesToggle", "heatHazeToggle", "rainFixToggle", "weatherFixToggle", "firstPersonToggle", "warpFgToggle", "submitAheadToggle", "reflexXefgToggle", "rrSpecToggle", "rrInOrderToggle", "noTearingToggle", "lazyToggle", "hideBannerToggle", "thinPrioritySel", "pipelineBannerSel", "dlssKeepSrSel", "d3d12BgSel", "keepMinFreeSel", "driverCacheWarmToggle", "bgEcoresToggle", "scriptGuardToggle", "helperEntryToggle", "filledLevelsToggle", "cullFirstToggle", "rtFastTraceToggle", "gpuTimingToggle", "streamScoreToggle", "rrCheckToggle", "keepDrawnToggle", "keepWorldToggle", "quadPrewarmToggle", "iniUpscalerModeSel", "iniTaaSel", "iniMotionBlurSel", "iniMotionBlurLimitSel", "iniMotionBlurScaleSel", "iniGammaSel", "iniMenuKeySel", "iniFpFovSel", "iniFrameWarpSel", "iniPerfAlertsSel", "iniHdrPeakSel", "iniHdrBrightSel", "iniHdrBlackSel", "directional_shadow_qualitySel", "global_illumination_qualitySel", "lighting_qualitySel", "local_shadow_qualitySel", "mirror_qualitySel", "particle_qualitySel", "reflection_qualitySel", "subsurface_scatter_qualitySel", "tessellationSel", "volumetrics_qualitySel", "water_qualitySel", "alpha_transmissionSel", "bvh_qualitySel", "decal_qualitySel", "deepsurface_qualitySel", "directional_screen_space_shadow_qualitySel", "fur_display_qualitySel", "hair_simulation_qualitySel", "pom_qualitySel", "shadow_alpha_shadow_qualitySel", "shadow_alpha_tinted_shadowsSel", "shadow_grass_shadowsSel", "shadow_long_shadowsSel", "shadow_particle_shadowsSel", "shadow_soft_shadowsSel", "tree_qualitySel", "imposter_qualitySel", "volumetrics_lighting_qualitySel", "water_lighting_qualitySel", "water_simulation_qualitySel", "water_surface_wave_sim_qualitySel", "water_tessellation_qualitySel", "world_height_shadow_qualitySel", "timecycle_qualitySel", "texture_streaming_qualitySel", "water_reflection_res_xSel", "water_reflection_res_ySel", "rainToggle", "rainToggle2", "patchModsToggle"].forEach((id) =>
-    $(id).addEventListener("change", () => { save(); updateProfileSummary(); })
+    $(id).addEventListener("change", () => { if (id !== "preset") markCustom(); save(); updateProfileSummary(); })
   );
 
   $("pickGameBtn").addEventListener("click", async () => {
@@ -1679,6 +1772,21 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     refreshSetup();
   });
 
+  // Keyboard: ←/→/Home/End move between tabs (focus + activate).
+  document.querySelectorAll(".tabs, .subtabs").forEach((group) => {
+    group.addEventListener("keydown", (e) => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+      const btns = [...group.querySelectorAll(".tab-btn")];
+      const i = btns.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const j = e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1
+        : (i + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length;
+      btns[j].focus();
+      btns[j].click();
+    });
+  });
+
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));
   });
@@ -1694,44 +1802,79 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   });
 
   $("saveProfileBtn").addEventListener("click", async () => {
-    const name = $("profileName").value.trim();
-    if (!name) { setStatus("Type a profile name first."); return; }
+    const nameEl = $("profileName");
+    const name = nameEl.value.trim();
+    if (!name) {
+      profileStatus("Give the profile a name first (e.g. Potato night), then Save.", false);
+      nameEl.focus();
+      return;
+    }
     try {
-      setStatus(await invoke("save_profile", { name, settings: collect() }));
+      const msg = await invoke("save_profile", { name, settings: collect() });
       await refreshProfiles(name);
-    } catch (e) { setStatus("Save profile failed: " + e); }
+      profileStatus("Saved ‘" + name + "’ ✓ — pick it in the list to load it later." + (msg ? " " + msg : ""), true);
+    } catch (e) { profileStatus("Save failed: " + e, false); }
   });
 
   $("profileSelect").addEventListener("change", async () => {
     const name = $("profileSelect").value;
     if (!name) return;
+    const before = snapshotControls();
     try {
       apply(await invoke("load_profile", { name }));
       applyPresetHint();
+      flashChangedControls(before);
+      markOrigin("Saved profile ‘" + name + "’");
       updateProfileSummary();
       await save();
       refreshCore();
-      setStatus("Profile loaded: " + name);
-    } catch (e) { setStatus("Load profile failed: " + e); }
+      profileStatus("Loaded saved profile ‘" + name + "’ — changed dials flash pink; editing any dial marks it Custom.", true);
+    } catch (e) { profileStatus("Load failed: " + e, false); }
   });
 
   let deleteProfileArmed = false;
+  let deletedProfile = null; // { name, settings } held for Undo
+  let undoDeleteTimer = null;
   $("deleteProfileBtn").addEventListener("click", async () => {
     const btn = $("deleteProfileBtn");
     const name = $("profileSelect").value;
-    if (!name) { setStatus("Pick a profile to delete first."); return; }
+    if (!name) { profileStatus("Pick a saved profile in the list first, then Delete.", false); return; }
     if (!deleteProfileArmed) {
       deleteProfileArmed = true;
-      btn.textContent = "Sure? Click again";
-      setTimeout(() => { deleteProfileArmed = false; btn.textContent = "Delete"; }, 5000);
+      btn.textContent = "Sure? Click again to DELETE ‘" + name + "’";
+      btn.classList.add("arm");
+      setTimeout(() => { deleteProfileArmed = false; btn.textContent = "Delete"; btn.classList.remove("arm"); }, 5000);
       return;
     }
     deleteProfileArmed = false;
     btn.textContent = "Delete";
+    btn.classList.remove("arm");
     try {
-      setStatus(await invoke("delete_profile", { name }));
+      deletedProfile = { name, settings: await invoke("load_profile", { name }) };
+    } catch (e) { deletedProfile = null; }
+    try {
+      const msg = await invoke("delete_profile", { name });
       await refreshProfiles();
-    } catch (e) { setStatus("Delete profile failed: " + e); }
+      profileStatus("Deleted ‘" + name + "’." + (deletedProfile ? "" : " (Undo unavailable this time.)") + (msg ? " " + msg : ""), true);
+      const undo = $("undoDeleteProfileBtn");
+      if (deletedProfile && undo) {
+        undo.hidden = false;
+        clearTimeout(undoDeleteTimer);
+        undoDeleteTimer = setTimeout(() => { undo.hidden = true; deletedProfile = null; }, 20000);
+      }
+    } catch (e) { profileStatus("Delete failed: " + e, false); }
+  });
+
+  $("undoDeleteProfileBtn").addEventListener("click", async () => {
+    if (!deletedProfile) return;
+    const gone = deletedProfile;
+    try {
+      await invoke("save_profile", { name: gone.name, settings: gone.settings });
+      await refreshProfiles(gone.name);
+      profileStatus("Restored ‘" + gone.name + "’ ✓", true);
+    } catch (e) { profileStatus("Undo failed: " + e, false); }
+    $("undoDeleteProfileBtn").hidden = true;
+    deletedProfile = null;
   });
 
   els.quitBtn.addEventListener("click", async () => {

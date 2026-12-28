@@ -424,6 +424,11 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 - Tabs keep everything sorted: **Launcher · Graphics · Performance · Advanced · Mods · Saves · System**
 - **Hover help on every control** — a plain-English line explains each dial before you touch it
 - Draw distance / traffic / crowd are drag **sliders** with live % readouts (leftmost = core default)
+- **Big-readable text** — larger labels & hints, brighter muted text, roomier cards/controls, unit-labelled dials (FPS cap in frames/sec, resolution example, % scales, MB RAM floor)
+- **Presets say what they set:** applying a preset / quick profile / saved profile **flashes every dial it changed**, and the Active line tracks the mix's origin — edit anything afterwards and it flips to **Custom (edited from …)**
+- **Launch summary bar:** next-launch preset · resolution · upscaler · frame generation · rough VRAM estimate range, plus what applies at launch vs live in F10 — updates on every change
+- **Safer profile flow:** inline confirmation by the name field (empty name focuses the field), delete asks twice with the profile name shown — plus a 20-second **Undo**
+- **Keyboard & small windows:** strong focus rings, Tab through everything, ←/→ switch tabs and ride sliders, Space toggles, single-column layout when narrow, reduced-motion respected
 - Closes to the **tray**; **F10** brings it back and can stop the game — near-zero background footprint
 
 ### Presets & quick profiles

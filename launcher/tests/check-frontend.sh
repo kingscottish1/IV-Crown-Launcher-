@@ -103,6 +103,18 @@ else
   bad "kingscottish F9/F10 colours or f10_sync wiring missing"
 fi
 
+# 10. Readability / keyboard / summary markers
+if grep -q "focus-visible" "$ROOT/frontend/src/styles.css" \
+   && grep -q "prefers-reduced-motion" "$ROOT/frontend/src/styles.css" \
+   && grep -q 'id="launchSummary"' "$INDEX" \
+   && grep -q "markCustom" "$MAIN_JS" \
+   && grep -q "updateLaunchSummary" "$MAIN_JS" \
+   && grep -q "undoDeleteProfileBtn" "$INDEX"; then
+  ok "readability, focus rings, Custom-marking and launch summary wired"
+else
+  bad "readability/keyboard/summary marker missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1
