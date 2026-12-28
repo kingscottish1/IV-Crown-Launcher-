@@ -1186,10 +1186,52 @@ fn overlay_theme_spec(choice: &str) -> &str {
     }
 }
 
+/// GPU model name via nvidia-smi (cached for the session).
+fn gpu_model_name() -> String {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let mut cmd = Command::new("nvidia-smi");
+        cmd.args(["--query-gpu=name", "--format=csv,noheader"]);
+        hide_console(&mut cmd);
+        cmd.output().ok().and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .map(|l| l.trim().to_string())
+        }).unwrap_or_default()
+    })
+    .clone()
+}
+
+/// DLSS frame generation needs an RTX 40/50-series GPU in the core.
+fn dlss_fg_supported(gpu: &str) -> bool {
+    let up = gpu.to_uppercase();
+    let Some(pos) = up.find("RTX") else { return false };
+    let rest = up[pos + 3..].trim_start();
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    match digits.parse::<u32>() {
+        Ok(n) => n >= 4000,
+        Err(_) => false,
+    }
+}
+
+/// Effective FG generator: DLSS FG silently never runs on pre-40-series
+/// cards (dlssfg_ms stays 0.0), so fall back to FSR there when present.
+fn effective_fg_generator(settings: &Settings) -> String {
+    let gen = settings.frame_generator.trim().to_string();
+    let fg_on = !settings.frame_generation.trim().is_empty()
+        && settings.frame_generation.trim() != "off";
+    if fg_on && gen.eq_ignore_ascii_case("dlss") && fg_status().fsr && !dlss_fg_supported(&gpu_model_name()) {
+        "fsr".to_string()
+    } else {
+        gen
+    }
+}
+
 fn apply_graphics_env(cmd: &mut Command, settings: &Settings) {
     env_set(cmd, "LARP_UPSCALER", &settings.upscaler);
     env_set(cmd, "LARP_FRAME_GENERATION", &settings.frame_generation);
-    env_set(cmd, "LARP_FRAME_GENERATOR", &settings.frame_generator);
+    env_set(cmd, "LARP_FRAME_GENERATOR", &effective_fg_generator(settings));
     env_set(cmd, "LARP_TEXTURE_DETAIL", &settings.texture_detail);
     env_set(cmd, "LARP_SECONDARY_MIP_BIAS", &settings.texture_sharpness);
     env_set(cmd, "LARP_SHARPENING", &settings.sharpening);
@@ -1439,8 +1481,17 @@ fn launch(
     // F10 while the game runs belongs to the game's own settings menu;
     // the tray icon brings Crown forward mid-game instead.
     let _ = app.global_shortcut().unregister("F10");
+    let fg_note = if effective_fg_generator(&settings).eq_ignore_ascii_case("fsr")
+        && settings.frame_generator.trim().eq_ignore_ascii_case("dlss")
+        && !settings.frame_generation.trim().is_empty()
+        && settings.frame_generation.trim() != "off"
+    {
+        " Note: DLSS frame generation cannot run on this GPU (needs RTX 40/50), so FSR frame generation was launched instead — FG 2x is ON via FSR."
+    } else {
+        ""
+    };
     Ok(format!(
-        "Launched core pid {pid} ({}) — output: {}{mod_note}",
+        "Launched core pid {pid} ({}) — output: {}{mod_note}{fg_note}",
         core.display(),
         log_path().display()
     ))
@@ -3117,6 +3168,33 @@ fn stat_last_f64(text: &str, key: &str) -> Option<f64> {
     found
 }
 
+/// Last `n` boundary-delimited `key=<number>` values in log text.
+fn stat_all_last(text: &str, key: &str, n: usize) -> Vec<f64> {
+    let needle = format!("{key}=");
+    let bytes = text.as_bytes();
+    let mut values = Vec::new();
+    for (i, _) in text.match_indices(&needle) {
+        // Require a boundary so e.g. "prep_ms" does not match inside
+        // "pre_prep_ms".
+        if i > 0 && !bytes[i - 1].is_ascii_whitespace() {
+            continue;
+        }
+        let rest = &text[i + needle.len()..];
+        let num: String = rest
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+            .collect();
+        if let Ok(v) = num.parse::<f64>() {
+            values.push(v);
+        }
+    }
+    if values.len() > n {
+        values.drain(0..values.len() - n);
+    }
+    values
+}
+
 #[tauri::command]
 fn error_report() -> ErrorReport {
     let settings = load_settings();
@@ -3263,6 +3341,27 @@ fn error_report() -> ErrorReport {
     if hitch_count >= 200 {
         problems.push(format!(
             "{hitch_count} hitch lines in the scanned logs — long-frame spikes dominate. Prepare shaders (Full) once, keep ~20 GB free on C:, and use the Rescue profile in this card."
+        ));
+    }
+    // Frame-time anatomy from the hitch lines themselves: where the
+    // milliseconds actually go decides which lever helps.
+    let dts = stat_all_last(&stat_text, "dt_ms", 60);
+    let gpu_waits = stat_all_last(&stat_text, "gpu_wait_ms", 60);
+    let preps = stat_all_last(&stat_text, "prep_ms", 60);
+    let avg = |v: &[f64]| -> f64 {
+        if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
+    };
+    let frame_ms = avg(&dts);
+    let gpu_ms = avg(&gpu_waits);
+    if frame_ms > 0.0 && gpu_ms > 15.0 && gpu_ms > frame_ms * 0.35 {
+        problems.push(format!(
+            "Last run frames averaged {frame_ms:.0} ms with ~{gpu_ms:.0} ms GPU wait — GPU-bound now: drop render scale to 2/3 or 1/2 (Graphics card) and/or textures 1–2 levels down. FSR frame generation then doubles presented FPS."
+        ));
+    }
+    let prep_ms = avg(&preps);
+    if prep_ms > 12.0 {
+        problems.push(format!(
+            "Last run streaming prep averaged ~{prep_ms:.0} ms/frame — CPU streaming bound: textures 1–2 levels down, Prepare shaders (Full) once, ~20 GB free on C:, and the Rescue profile in this card."
         ));
     }
 

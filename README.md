@@ -444,7 +444,7 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 ### Settings — 149 dials, all in the UI, none in code
 
-- Resolution/refresh, console mode, upscaler (DLSS/FSR/XeSS + render scale + sharpening), frame generation 2× (DLSS/FSR/XeSS), ray reconstruction & reflections, texture detail/sharpness/anisotropy
+- Resolution/refresh, console mode, upscaler (DLSS/FSR/XeSS + render scale + sharpening), frame generation 2× (DLSS/FSR/XeSS — DLSS FG auto-falls back to FSR on GPUs that can't run it, e.g. RTX 3060, with a launch-status note), ray reconstruction & reflections, texture detail/sharpness/anisotropy
 - Performance sliders plus frame batch pool / subrender / pipeline workers (source-verified core dials)
 - Streaming safety: texture streaming speed rule, **RAM floor for GPU copies** (single-stick guard), DirectStorage cache size + min-free guard, adaptive mip limits
 - Advanced drawer: colour, HDR, overlay themes/keys, worker counts, cache sizes, per-quality ini keys — applied at launch; **game files are never edited**

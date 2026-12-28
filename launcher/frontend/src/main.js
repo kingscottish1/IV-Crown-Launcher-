@@ -319,7 +319,7 @@ const HELP_TEXT = {
   profileSelect: "Pick a saved profile to load it instantly. Blank = no profile loaded.",
   upscalerSel: "Upscaler tech: DLSS is usually best on RTX, FSR suits weaker/older GPUs, XeSS is the Intel option, Off uses the game TAAU (720p render at 1080p out). Affects FPS a lot.",
   fgSel: "Frame generation 2x: AI frames between real ones for higher displayed FPS. Needs a decent base FPS first and works best with Reflex on.",
-  fgGenSel: "Which tech generates the extra frames: DLSS FG (best quality on RTX), FSR FG (any GPU), XeSS FG.",
+  fgGenSel: "Which tech generates the extra frames: DLSS FG (best quality, but RTX 40/50-series ONLY — on an RTX 3060 it silently never runs and dlssfg_ms stays 0.0), FSR FG (any GPU — Crown auto-launches FSR when DLSS FG cannot run on your card and says so in the launch status), XeSS FG.",
   texDetailSel: "Texture detail: each level down cuts nearest-texture VRAM by about 75%. The easiest VRAM saver in the menu — try 1-2 levels down on 8 GB cards.",
   texSharpSel: "Texture sharpness: Sharp is the title default detail; Soft reduces shimmer on gratings and fabric; Off looks blurrier.",
   sharpenSel: "Upscaler sharpening strength, off to 1.0. Cheap and VRAM-free; too much makes edges harsh.",

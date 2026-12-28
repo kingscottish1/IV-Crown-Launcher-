@@ -126,6 +126,15 @@ else
   bad "performance doctor or rescue wiring missing"
 fi
 
+# 12. FG auto-fallback + frame-anatomy doctor
+if grep -q "dlss_fg_supported" "$MAIN_RS" \
+   && grep -q "effective_fg_generator" "$MAIN_RS" \
+   && grep -q "stat_all_last" "$MAIN_RS"; then
+  ok "FG FSR auto-fallback + frame-anatomy doctor wired"
+else
+  bad "FG auto-fallback or frame-anatomy doctor missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1
