@@ -137,6 +137,10 @@ const els = {
   savesRefreshBtn: $("savesRefreshBtn"),
   savesOpenBtn: $("savesOpenBtn"),
   savesPickBtn: $("savesPickBtn"),
+  propertiesStatus: $("propertiesStatus"),
+  propertiesFilter: $("propertiesFilter"),
+  propertiesSearch: $("propertiesSearch"),
+  propertiesList: $("propertiesList"),
   modsStatus: $("modsStatus"),
   modsOpenBtn: $("modsOpenBtn"),
   rainToggle2: $("rainToggle2"),
@@ -366,6 +370,10 @@ const HELP_TEXT = {
     savesStatus: "Where Crown launches the core with its data (saves/settings), computed exactly like the VODKA launcher: LARP_DATA_DIR override, else beside-core data folder, else %LOCALAPPDATA%\\larp\\data. Save folders found inside are listed — those are your existing saves, loaded unchanged.",
     savesRefreshBtn: "Re-check the saves/data and mods folders right now (after installing mods or copying saves by hand).",
     savesOpenBtn: "Open the data folder Crown uses (where saves live) in Explorer. Same folder the old VODKA launcher used.",
+    propertiesStatus: "Your Crown property registry: cash, how many businesses/homes you own and what they are worth. Buying happens here and saves to crown-properties.json beside Crown — the upcoming ViceHook plugin reads that same file for in-game ownership and income.",
+    propertiesFilter: "Filter the property list by category (businesses, shops, food & drink, homes) or show only what you own.",
+    propertiesSearch: "Search properties by name, district or region.",
+    propertiesList: "Every purchasable business/house from Crown Places with its price. Buy deducts registry cash; Sell refunds 90% of the price.",
     savesPickBtn: "Pick any folder by hand (e.g. where the old VODKA launcher kept its data). Crown points the core at it with LARP_DATA_DIR so those saves load. Use this if auto-find picked the wrong folder.",
     modsStatus: "The mods folder Crown/Kerosene use and how many .asi mod files are in it.",
     modsOpenBtn: "Open the mods folder in Explorer.",
@@ -1067,6 +1075,65 @@ async function refreshSaves() {
   }
 }
 
+let propertiesState = null;
+function fmtMoney(n) { return "$" + n.toLocaleString("en-US"); }
+function renderProperties() {
+  const s = propertiesState;
+  if (!s) return;
+  els.propertiesStatus.textContent = `Cash ${fmtMoney(s.cash)} · Owned ${s.owned_count} ${s.owned_count === 1 ? "property" : "properties"} worth ${fmtMoney(s.owned_value)}`;
+  const filter = els.propertiesFilter.value;
+  const q = (els.propertiesSearch.value || "").trim().toLowerCase();
+  const ownedSet = new Set(s.owned);
+  const box = els.propertiesList;
+  box.innerHTML = "";
+  let shown = 0;
+  for (const p of s.catalog) {
+    const owned = ownedSet.has(p.id);
+    if (filter === "owned" && !owned) continue;
+    if (filter !== "all" && filter !== "owned" && p.category !== filter) continue;
+    if (q && !(p.name.toLowerCase().includes(q) || p.district.toLowerCase().includes(q) || p.region.toLowerCase().includes(q))) continue;
+    shown++;
+    const row = document.createElement("div");
+    row.className = "prop-row";
+    const info = document.createElement("span");
+    info.textContent = `${p.name} — ${p.category} · ${p.district}, ${p.region} · ${fmtMoney(p.price)}`;
+    row.appendChild(info);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "small";
+    if (owned) {
+      b.textContent = "Sell (90%)";
+      b.addEventListener("click", async () => {
+        try { setStatus(await invoke("property_sell", { id: p.id })); } catch (e) { setStatus(String(e)); }
+        refreshProperties();
+      });
+    } else {
+      b.textContent = "Buy";
+      b.disabled = s.cash < p.price;
+      b.addEventListener("click", async () => {
+        try { setStatus(await invoke("property_buy", { id: p.id })); } catch (e) { setStatus(String(e)); }
+        refreshProperties();
+      });
+    }
+    row.appendChild(b);
+    box.appendChild(row);
+  }
+  if (!shown) {
+    const d = document.createElement("div");
+    d.className = "hint";
+    d.textContent = "No properties match — clear the search or pick another category.";
+    box.appendChild(d);
+  }
+}
+async function refreshProperties() {
+  try {
+    propertiesState = await invoke("properties_status");
+    renderProperties();
+  } catch (e) {
+    els.propertiesStatus.textContent = "Properties unavailable: " + e;
+  }
+}
+
 async function init() {
 
 // ---- Matrix rain background (transparent window, lightweight) ----
@@ -1261,6 +1328,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("appVersion").textContent = await invoke("app_version").catch(() => "…");
   refreshProfiles();
   refreshPlaces();
+  refreshProperties();
   refreshSaves();
   els.placesInstallBtn.addEventListener("click", async () => {
     try { setStatus(await invoke("install_crown_places")); }
@@ -1452,6 +1520,8 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     catch (e) { setStatus("Open saves failed: " + e); }
   });
   $("savesRefreshBtn").addEventListener("click", () => { refreshSaves(); });
+  els.propertiesFilter.addEventListener("change", renderProperties);
+  els.propertiesSearch.addEventListener("input", renderProperties);
   $("savesPickBtn").addEventListener("click", async () => {
     try {
       const picked = await invoke("pick_saves_dir");

@@ -1156,6 +1156,23 @@
         <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the Kerosene menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — Kerosene saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in Kerosene’s scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the Kerosene mod folder, with backup.</div>
         <button id="placesInstallBtn" class="small">Install / refresh Crown Places in Kerosene</button>
       </section>
+      <section class="card" data-tab="mods">
+        <span class="label">Crown Properties — businesses &amp; houses to buy</span>
+        <div id="propertiesStatus" class="hint">loading properties…</div>
+        <div class="row" style="margin-top: 8px">
+          <select id="propertiesFilter">
+            <option value="all">All purchasable</option>
+            <option value="Businesses & Other">Businesses</option>
+            <option value="Shops">Shops</option>
+            <option value="Food & Drink">Food &amp; drink</option>
+            <option value="Homes & Apartments">Homes &amp; apartments</option>
+            <option value="owned">Owned only</option>
+          </select>
+          <input id="propertiesSearch" type="text" placeholder="Search name / district…" style="flex: 1" />
+        </div>
+        <div id="propertiesList" class="props-list"></div>
+        <div class="hint">All 803 properties from Crown Places. Buying records ownership in crown-properties.json beside Crown (starter cash $1,000,000); the ViceHook plugin (next step — docs/CROWN-PROPERTIES.md) reads the same file for in-game purchase prompts and income. Sell refunds 90% of the price.</div>
+      </section>
 
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
