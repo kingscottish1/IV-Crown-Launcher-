@@ -115,6 +115,17 @@ else
   bad "readability/keyboard/summary marker missing"
 fi
 
+# 11. Performance doctor + rescue profile wiring
+if grep -q "commit_limit_mb" "$MAIN_RS" \
+   && grep -q "stat_last_f64" "$MAIN_RS" \
+   && grep -q 'id="rescueProfileBtn"' "$INDEX" \
+   && grep -q "rescueProfileBtn" "$MAIN_JS" \
+   && grep -q "frame_generator: \"fsr\"" "$MAIN_JS"; then
+  ok "performance doctor + rescue profile wired"
+else
+  bad "performance doctor or rescue wiring missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

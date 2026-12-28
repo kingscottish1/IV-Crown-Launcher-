@@ -414,6 +414,8 @@ const HELP_TEXT = {
   batchPoolSel: "Frame batch pool: how many frame command batches the core keeps ready (3–32; core default expands to 12). Bigger = frames submitted sooner, smoother and faster rendering, for ~40 KB of RAM per slot. 24–32 is the sweet spot.",
   subrenderWorkersSel: "Render recording threads: extra threads that record draw commands ahead of the game (core default scales with your CPU — 8 on 16-thread PCs). Change only if a scene stutters; more is not always better.",
   pipelineWorkersSel: "Pipeline compile workers: threads that compile shaders during Prepare and when new shaders appear in game (core: 1–24, default scales with CPU). More = faster prep, fewer compile hitches, more RAM while compiling.",
+  rescueProfileBtn: "Low-FPS rescue profile: Low-RAM preset (1080p/30 base) + DLSS render 2/3, FSR frame generation 2x (works on RTX 3060 — DLSS FG does not), textures 2 levels down, draw 50% / traffic+crowd 35%, mods OFF (the biggest single-stick RAM saver), 2048 MB RAM floor, batch pool 32 / subrender 8, RT off. Changed dials flash pink; everything stays tweakable afterwards, including turning mods back on.",
+  "profile-rescue": "Rescue (low-FPS fix): the single-stick survival mix — Low-RAM 1080p/30 base, DLSS at 2/3 render scale, FSR frame generation 2x, textures 2 down, densities down, mods off, 2048 MB RAM floor. Apply, Launch, then raise dials back one at a time if headroom allows.",
   patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
   prepareBtn: "Prepare shaders: compiles all game shaders ahead of time so the game launches smooth. A live timer counts up on this button while it runs and reports the total time when done, and the progress bar under the buttons fills live (from the core's own prepared/total counts in the log when it reports them, otherwise from shader-cache growth; it reaches the real percentage at the end). Pick Full/Balanced/Fast with the prepare-mode dropdown on this card.",
   runTimer: "Game run timer: counts up from Launch while the game runs. When the game exits (or you press Stop) it switches to your last session length — handy when reporting a crash.",
@@ -536,6 +538,7 @@ const QUICK_PROFILES = {
   stable: { label: "Stable driving", preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", draw_scale: "50", traffic_density: "50", crowd_density: "50", frame_batch_pool: "24", subrender_workers: "8", stream_speed: "", adaptive_mips: false, host_ram_floor_mb: "2048" },
   balanced: { preset: "3060-low-vram", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
   quality: { preset: "ultra", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
+  rescue: { preset: "low-ram", upscaler: "dlss", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "35", crowd_density: "35", render_scale: "2/3", frame_generation: "2x", frame_generator: "fsr", frame_batch_pool: "32", subrender_workers: "8", stream_speed: "", adaptive_mips: false, host_ram_floor_mb: "2048", rt_mode: "off", depth_of_field: false },
   custom: { preset: "custom" },
 };
 
@@ -603,7 +606,7 @@ function applyQuickProfile(key) {
     if (p.heat_haze !== undefined) els.heatHazeToggle.checked = p.heat_haze;
   }
   flashChangedControls(before);
-  const pretty = { maxfps: "Max FPS", performance: "Performance", stable: "Stable driving", balanced: "Balanced", quality: "Quality", custom: "Custom" }[key] || p.label || key;
+  const pretty = { maxfps: "Max FPS", performance: "Performance", stable: "Stable driving", balanced: "Balanced", quality: "Quality", rescue: "Rescue (low-FPS fix)", custom: "Custom" }[key] || p.label || key;
   markOrigin(pretty);
   updateProfileSummary();
   save();
@@ -1258,7 +1261,7 @@ function renderErrorReport(report) {
   const warns = report.warnings || [];
   const probs = report.problems || [];
   const hitches = report.hitch_count || 0;
-  els.errorCounts.textContent = `${errs.length ? "✗" : "✓"} ${errs.length} errors · ${warns.length + hitches} warnings · ${probs.length} setup problems · ${report.lines_scanned || 0} log lines scanned`;
+  els.errorCounts.textContent = `${errs.length ? "✗" : "✓"} ${errs.length} errors · ${warns.length + hitches} warnings · ${probs.length} problem(s) · ${report.lines_scanned || 0} log lines scanned`;
   els.errorCounts.style.color = errs.length ? "#ff6b6b" : "";
   const box = els.errorList;
   box.innerHTML = "";
@@ -1889,6 +1892,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   els.propertiesFilter.addEventListener("change", renderProperties);
   els.propertiesSearch.addEventListener("input", renderProperties);
   els.errorScanBtn.addEventListener("click", () => refreshErrorReport(false));
+  $("rescueProfileBtn").addEventListener("click", () => applyQuickProfile("rescue"));
   els.errorCopyBtn.addEventListener("click", copyErrorReport);
   ["drawSel", "trafficSel", "crowdSel"].forEach((id) => {
     const el = $(id);

@@ -3099,6 +3099,24 @@ fn scrub_paths(text: &str) -> String {
 /// runtimes, low disk, low RAM) into one report so bugs are spotted in
 /// one place. Paths scrubbed like diagnostics(). Frame-hitch spam is
 /// counted with the worst few samples kept, not listed line by line.
+/// Last `key=<number>` value in log text (core stat lines).
+fn stat_last_f64(text: &str, key: &str) -> Option<f64> {
+    let needle = format!("{key}=");
+    let mut found = None;
+    for (i, _) in text.match_indices(&needle) {
+        let rest = &text[i + needle.len()..];
+        let num: String = rest
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+            .collect();
+        if let Ok(v) = num.parse::<f64>() {
+            found = Some(v);
+        }
+    }
+    found
+}
+
 #[tauri::command]
 fn error_report() -> ErrorReport {
     let settings = load_settings();
@@ -3203,6 +3221,51 @@ fn error_report() -> ErrorReport {
     if warnings.len() > 60 {
         warnings.drain(0..warnings.len() - 60);
     }
+    // Performance doctor: numbers the core itself logged last run
+    // (commit limit, RAM/commit headroom, frame-generation output).
+    // These pinpoint the classic single-stick low-FPS causes.
+    let stat_text = read_tail(&log_path(), 1_048_576)
+        .map(|raw| strip_ansi(&raw))
+        .unwrap_or_default();
+    if let Some(commit) = stat_last_f64(&stat_text, "commit_limit_mb") {
+        if commit > 0.0 && commit < 45_000.0 {
+            problems.push(format!(
+                "Last run commit limit was only {commit:.0} MB — set the C: pagefile to Initial 16384 / Maximum 32768 MB (click Set), then restart Windows. Low commit headroom starves streaming on 16 GB PCs and tanks FPS."
+            ));
+        }
+    }
+    if let Some(free) = stat_last_f64(&stat_text, "pc_ram_free_mb") {
+        if free > 0.0 && free < 4096.0 {
+            problems.push(format!(
+                "Last run saw only {free:.0} MB RAM free (pc_ram_free_mb) — close heavy apps before playing and try the Rescue profile in this card. A matched 32 GB RAM kit is the top upgrade for this PC."
+            ));
+        }
+    }
+    if let Some(free) = stat_last_f64(&stat_text, "pc_commit_free_mb") {
+        if free > 0.0 && free < 4096.0 {
+            problems.push(format!(
+                "Last run commit headroom was only {free:.0} MB (pc_commit_free_mb) — the bigger C: pagefile (16/32 GB) plus a Windows restart fixes this."
+            ));
+        }
+    }
+    let fg_wanted = !settings.frame_generation.trim().is_empty()
+        && settings.frame_generation.trim() != "off";
+    if fg_wanted {
+        if let Some(fg_ms) = stat_last_f64(&stat_text, "dlssfg_ms") {
+            if fg_ms == 0.0 {
+                problems.push(
+                    "Frame generation is switched on in Crown but produced 0.0 ms in the last run — the selected generator never ran (DLSS FG needs RTX 40/50 or Unlock/INT8; on an RTX 3060 use the FSR generator). The Rescue profile in this card sets FSR FG."
+                        .to_string(),
+                );
+            }
+        }
+    }
+    if hitch_count >= 200 {
+        problems.push(format!(
+            "{hitch_count} hitch lines in the scanned logs — long-frame spikes dominate. Prepare shaders (Full) once, keep ~20 GB free on C:, and use the Rescue profile in this card."
+        ));
+    }
+
     let scrub = |v: Vec<String>| v.into_iter().map(|l| scrub_paths(&l)).collect();
     ErrorReport {
         problems: problems.iter().map(|p| scrub_paths(p)).collect(),

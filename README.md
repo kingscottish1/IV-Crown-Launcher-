@@ -475,8 +475,9 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 ### Problems scanner + Everything Log
 
-- **Problems scanner** (System tab): every error/warning line from all logs extracted and colour-grouped, plus setup problems (missing core/game/runtimes, low disk, low RAM). Auto-scans on startup and when the game exits
+- **Problems scanner** (System tab): every error/warning line from all logs extracted and colour-grouped, plus setup problems (missing core/game/runtimes, low disk, low RAM) — **and a performance doctor** that reads the core's own numbers from your last run (`commit_limit_mb`, `pc_ram_free_mb`, `pc_commit_free_mb`, `dlssfg_ms`, hitch count) and tells you the exact fix for low FPS. Auto-scans on startup and when the game exits
 - **Copy error report**: setup problems + log errors + frontend errors + diagnostics in one paste
+- **🛟 Rescue profile (low-FPS fix):** one click in the scanner card (or the Rescue quick-profile button) applies the single-stick survival mix — Low-RAM 1080p/30 base, DLSS render 2/3, **FSR frame generation 2×** (DLSS FG can't run on an RTX 3060), textures 2 levels down, draw 50% / traffic+crowd 35%, **mods off**, 2048 MB RAM floor, batch 32 / subrender 8 — with every changed dial flashing pink
 - **Everything Log**: system, setup, saves, caches, settings and log tails in a single copy-paste report for the chat
 - Diagnostics include **free-disk readouts** (core drive + system drive)
 
