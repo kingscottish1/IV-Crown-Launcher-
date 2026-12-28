@@ -9,7 +9,7 @@ Crown is a high-performance standalone Windows x64 fork of `larp`, an Xbox Serie
 
 **This repository contains no original game files, game code, game assets, saves, or caches.** Supply your own copy of the Xbox Series title. The project is independent of the game's developer and publisher. The layer uses replacement HLSL written by hand or adapted from the layer's own shader translation output. See [shader-replace/README.md](shader-replace/README.md). The runtime DLLs under `dlss/`, `fsr/`, `xess/`, `mfg/`, `streamline/` and `D3D12/` are redistributed publisher SDKs; refresh or repair them with `scripts/get-runtimes.ps1`, which verifies each file's SHA-256 hash and Authenticode signature before installing it.
 
-> **Rebrand note — legacy names kept on purpose.** The precompiled binaries still ship as `vodka.exe` / `vodka-launcher.exe` because the launcher hardcodes `vodka.exe` as the core it starts, and the binaries still read `LARP_*` environment variables and the `%LOCALAPPDATA%\larp\` data directory. Renaming the files without a recompiled launcher would break launching, so for now: product name **Crown**, binary filenames unchanged. Crown's own scripts already accept `crown.exe` first with `vodka.exe` as fallback, so a recompiled Crown core can drop in later. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and stay. Release asset names (`vodka-win64.zip`, `VODKA-Setup.exe`, …) likewise keep their legacy spelling until the Crown release pipeline is restored — see [docs/DEVELOPING.md](docs/DEVELOPING.md).
+> **Rebrand note — legacy names kept on purpose.** The precompiled binaries still ship as `vodka.exe` / `vodka-launcher.exe` because the launcher hardcodes `vodka.exe` as the core it starts, and the binaries still read `LARP_*` environment variables and the `%LOCALAPPDATA%\larp\` data directory. Renaming the files without a recompiled launcher would break launching, so for now: product name **Crown**, binary filenames unchanged. Crown's own scripts already accept `crown.exe` first with `vodka.exe` as fallback, so a recompiled Crown core can drop in later. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and stay. Release asset names (`vodka-win64.zip`, `VODKA-Setup.exe`, …) likewise keep their legacy spelling until the Crown release pipeline is restored — see docs/DEVELOPING.md.
 
 ## Community & support
 
@@ -21,7 +21,7 @@ Crown is a high-performance standalone Windows x64 fork of `larp`, an Xbox Serie
 - **Minimum GPU** is **NVIDIA RTX** or **AMD Radeon RX 6000+ (RDNA 2+)**, with **8 GB or more of VRAM** on either family. NVIDIA RTX is the tested Windows configuration. GPUs without mesh shaders may show missing objects.
 - ⚠️ AMD Radeon support is experimental (RDNA 2 or newer). Even high-end GPUs may crash, show missing textures or fail to start. Start with FSR and frame generation off.
 - Selected Radeon RX 7000 cards enable the car glass shader by default. RX 6000, RX 9000 and unrecognized Radeon devices skip it because some drivers hang or crash during compilation. Car windows may appear dark or flicker when it is skipped. Set `LARP_AMD_GLASS_PREPASS=0` before starting the launcher to disable the shader on other Radeon cards.
-- Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2. For experimental Linux support, see the [Linux guide](linux/README.md).
+- Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2. For experimental Linux support, see the Linux guide.
 - A Direct3D 12 GPU and driver with enhanced barriers, Shader Model 6.6, Resource Binding Tier 3 for direct descriptor indexing, and support for 32-lane waves. Hardware ray tracing requires DXR. The benchmark below used an RTX 3070 and the Series S preset. Other GPUs, drivers, and the Series X preset may behave differently. [Direct3D 12 descriptor indexing requirements](https://microsoft.github.io/DirectX-Specs/d3d/HLSL_SM_6_6_DynamicResources.html#device-capability).
 - On Windows, Microsoft Direct3D 12 Agility SDK 1.620.2 beside the executable. The downloader also offers DLSS, FidelityFX, Streamline, and SDL3 for the features you use.
 
@@ -94,7 +94,7 @@ If the picture starts dim, change **Picture brightness** under **F10 → Display
 
 ### Linux launcher
 
-Windows and Linux use the same Tauri launcher. On Linux, install GTK 3 and WebKitGTK 4.1, extract `vodka-linux-x86_64.tar.gz` on a Linux filesystem and run `./vodka-launcher` inside the extracted `vodka` directory. In **System**, choose Proton with umu or an initialized Wine prefix for the Windows runtime, then select **Check setup**. Linux support is experimental. See the [Linux guide](linux/README.md) for dependencies, manual updates and command-line helpers.
+Windows and Linux use the same Tauri launcher. On Linux, install GTK 3 and WebKitGTK 4.1, extract `vodka-linux-x86_64.tar.gz` on a Linux filesystem and run `./vodka-launcher` inside the extracted `vodka` directory. In **System**, choose Proton with umu or an initialized Wine prefix for the Windows runtime, then select **Check setup**. Linux support is experimental. See the Linux guide for dependencies, manual updates and command-line helpers.
 
 ### Command line
 
@@ -354,7 +354,7 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 ## Building Crown
 
-> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts. On 2026-12-27 the published Vodka Continued source was ported in (core app `apps/larp`, six shared crates, build/evidence scripts, Linux build scripts, guides — GPL-3.0-or-later, see CHANGELOG); seven internal crates and Vodka Continued's launcher source are not published anywhere, so a from-source core build is not possible yet. Remaining restore work is tracked in [docs/DEVELOPING.md](docs/DEVELOPING.md).
+> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts. On 2026-12-27 the published Vodka Continued source was ported in (core app `apps/larp`, six shared crates, build/evidence scripts, Linux build scripts, guides — GPL-3.0-or-later, see CHANGELOG); seven internal crates and Vodka Continued's launcher source are not published anywhere, so a from-source core build is not possible yet. Remaining restore work is tracked in docs/DEVELOPING.md.
 
 Until the build pipeline is restored, you can still:
 
@@ -376,7 +376,7 @@ Until the build pipeline is restored, you can still:
 
 ## License and credits
 
-Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6). Crown continues the upstream VODKA work under the same GPL-3.0-or-later terms; see [docs/DEVELOPING.md](docs/DEVELOPING.md) for the current source/build status of this checkout.
+Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6). Crown continues the upstream VODKA work under the same GPL-3.0-or-later terms; see docs/DEVELOPING.md for the current source/build status of this checkout.
 
 - **VIctory**, by Marvisak and contributors, provides the original Xbox Series compatibility layer. [VIctory](https://github.com/Marvisak/VIctory).
 - **XCL**, by ivall and contributors, served as a reference for title behavior. The resulting fixes were written in VIctory's code. [XCL](https://github.com/ivall/xcl).
@@ -460,7 +460,7 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 - **801 purchasable properties** from Crown Places (331 businesses · 216 shops · 160 food & drink · 94 homes) with deterministic prices ($60k–$8.3M by type and area)
 - Registry cash starting at $1,000,000; **Buy / Sell (90% refund)** persisted in `crown-properties.json` beside the launcher
-- In-game buy prompts + daily income via a ViceHook plugin: fully designed in [`docs/CROWN-PROPERTIES.md`](docs/CROWN-PROPERTIES.md) (the 307-function ViceHook API was audited from the shipped DLL)
+- In-game buy prompts + daily income via a ViceHook plugin: fully designed in `docs/CROWN-PROPERTIES.md` (the 307-function ViceHook API was audited from the shipped DLL)
 
 ### Saves — your old VODKA saves just work
 
@@ -477,7 +477,7 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 - Use **Stable driving** for fast travel; keep **~20 GB free on C:** for the pagefile (a bigger custom pagefile on C: is the free crash-fix); close heavy apps before launching
 - RAM floor 2048 MB + Title-default texture streaming speed stop the thrash/crash spiral
-- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
+- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in `docs/DEVELOPING.md`
 
 ### Safety
 

@@ -72,7 +72,7 @@ $runtimes = @{
             (New-RuntimeFile 'nvngx_dlssd.dll' 'b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee')
         )
     }
-    # TODO(Crown): mirror under the Crown org (steps in docs/DEVELOPING.md).
+    # TODO(Crown): mirror under the Crown org (steps documented in repo history).
     # Still downloads from the abandoned upstream author's vodka-runtimes
     # release; the vendored dlss/nvngx_latewarp.dll in this repo hashes
     # identical to the pin below, and SHA-256 + Authenticode still enforce it.
@@ -85,7 +85,7 @@ $runtimes = @{
             (New-RuntimeFile 'nvngx_latewarp.dll' '4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2')
         )
     }
-    # TODO(Crown): mirror under the Crown org (steps in docs/DEVELOPING.md).
+    # TODO(Crown): mirror under the Crown org (steps documented in repo history).
     # The installed files are also vendored under dlss-int8/ in this repo,
     # hash-identical to the pins below; the download itself still comes
     # from the third-party fork, whole-archive SHA-256 enforced.

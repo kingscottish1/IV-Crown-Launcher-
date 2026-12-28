@@ -2243,7 +2243,7 @@ fn places_status() -> PlacesStatus {
 /// locations.txt (backup-once, idempotent by location id). This is
 /// data only: Kerosene teleports you there (Teleport > Locations);
 /// deeper activities (buy/run) need custom plugin code — see
-/// docs/DEVELOPING.md roadmap.
+/// plugin roadmap.
 #[tauri::command]
 fn install_crown_places() -> Result<String, String> {
     let src = crown_places_src().ok_or(
@@ -2801,7 +2801,7 @@ fn properties_status_inner() -> PropertiesStatus {
 /// Crown property registry: starter cash, owned businesses/homes and
 /// the full purchasable catalog. Ownership persists in
 /// `crown-properties.json` beside the launcher — the same file the
-/// future ViceHook plugin reads in-game (see docs/CROWN-PROPERTIES.md).
+/// future ViceHook plugin reads in-game (see the README features section).
 #[tauri::command]
 fn properties_status() -> PropertiesStatus {
     properties_status_inner()
