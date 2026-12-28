@@ -1210,6 +1210,18 @@
         <textarea id="everythingLogOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your everything log appears here — copy it and paste it to Crown in chat."></textarea>
       </section>
 
+      <section class="card" data-tab="system">
+        <span class="label">Problems scanner — every error &amp; bug, spotted</span>
+        <div class="row" style="margin-top: 8px">
+          <button id="errorScanBtn" class="small">Scan for errors</button>
+          <button id="errorCopyBtn" class="small">Copy error report</button>
+          <span id="errorCounts" class="hint"></span>
+        </div>
+        <div id="errorList" class="error-list"><div class="hint">Press “Scan for errors” — it also runs automatically on startup and when the game exits.</div></div>
+        <textarea id="errorReportOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your error report appears here — copy it and paste it to Crown in chat."></textarea>
+        <div class="hint">Scans the Crown log and beside-core logs for every ERROR/WARN/crash line, plus setup problems (missing core/game/runtimes, low disk, low RAM). Hitch spikes are counted with the worst few shown, not spammed line by line.</div>
+      </section>
+
       <details class="card" data-tab="system">
         <summary><strong>Tweak live while you play — F10 menu</strong></summary>
         <ul class="tips">

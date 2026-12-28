@@ -2798,6 +2798,185 @@ fn property_sell(id: String) -> Result<String, String> {
     ))
 }
 
+#[derive(Serialize)]
+struct ErrorReport {
+    problems: Vec<String>,
+    errors: Vec<String>,
+    warnings: Vec<String>,
+    hitch_count: u64,
+    hitch_samples: Vec<String>,
+    files_scanned: Vec<String>,
+    lines_scanned: u64,
+}
+
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            for n in chars.by_ref() {
+                if n.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn read_tail(path: &Path, max_bytes: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    if len > max_bytes {
+        f.seek(SeekFrom::Start(len - max_bytes)).ok()?;
+    }
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+fn scrub_paths(text: &str) -> String {
+    let mut secrets: Vec<String> = vec![exe_dir().to_string_lossy().into_owned()];
+    if let Ok(cwd) = std::env::current_dir() {
+        secrets.push(cwd.to_string_lossy().into_owned());
+    }
+    for var in ["USERPROFILE", "HOME", "LOCALAPPDATA"] {
+        if let Ok(v) = std::env::var(var) {
+            if !v.trim().is_empty() {
+                secrets.push(v);
+            }
+        }
+    }
+    let mut out = text.to_string();
+    for s in &secrets {
+        if !s.is_empty() {
+            out = out.replace(s, "<path>");
+        }
+    }
+    out
+}
+
+/// Problems scanner: folds every error/warning line from the Crown log
+/// and beside-core logs plus setup-level problems (missing core/game/
+/// runtimes, low disk, low RAM) into one report so bugs are spotted in
+/// one place. Paths scrubbed like diagnostics(). Frame-hitch spam is
+/// counted with the worst few samples kept, not listed line by line.
+#[tauri::command]
+fn error_report() -> ErrorReport {
+    let settings = load_settings();
+    let setup = setup_status(settings.core_override.clone());
+    let mut problems: Vec<String> = Vec::new();
+    if !setup.core_found {
+        problems.push(
+            "Crown core (crown.exe / vodka.exe) not found beside the launcher.".to_string(),
+        );
+    }
+    if setup.game_path.trim().is_empty() {
+        problems.push(
+            "Game folder not set — use Browse... or Find my game in the Launcher tab."
+                .to_string(),
+        );
+    }
+    if !setup.missing_runtime.is_empty() {
+        problems.push(format!(
+            "Runtime folders missing beside the core: {} (Repair runtimes fetches them).",
+            setup.missing_runtime.join(", ")
+        ));
+    }
+    let core_dir = find_core(&settings.core_override)
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    if let Some(gb) = free_disk_gb(&core_dir) {
+        if gb < 10.0 {
+            problems.push(format!(
+                "Only {gb:.1} GB free on the core drive — world streaming and the pagefile need room (aim for 20 GB+ on C:)."
+            ));
+        }
+    }
+    if let Ok(sys_drive) = std::env::var("SystemDrive") {
+        if !sys_drive.trim().is_empty() {
+            let root = format!("{}\\", sys_drive.trim());
+            if let Some(gb) = free_disk_gb(Path::new(&root)) {
+                if gb < 20.0 {
+                    problems.push(format!(
+                        "Only {gb:.1} GB free on the system drive (C:) — keep ~20 GB free for the pagefile while playing."
+                    ));
+                }
+            }
+        }
+    }
+    let ram = ram_info();
+    if ram.total_mb > 0 && ram.free_mb < 4096 {
+        problems.push(format!(
+            "Only {} MB RAM free right now — close heavy apps before launching.",
+            ram.free_mb
+        ));
+    }
+
+    let mut candidates: Vec<PathBuf> = vec![log_path()];
+    for name in ["vodka.log", "larp.log", "core.log"] {
+        candidates.push(core_dir.join(name));
+    }
+    candidates.push(core_dir.join("mods").join("ViceHook.log"));
+    candidates.push(core_dir.join("mods").join("ViceTrace.log"));
+
+    let mut errors: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut hitch_samples: Vec<String> = Vec::new();
+    let mut hitch_count: u64 = 0;
+    let mut files_scanned: Vec<String> = Vec::new();
+    let mut lines_scanned: u64 = 0;
+    for path in &candidates {
+        let Some(raw) = read_tail(path, 1_048_576) else {
+            continue;
+        };
+        files_scanned.push(scrub_paths(&path.to_string_lossy()));
+        let text = strip_ansi(&raw);
+        for line in text.lines() {
+            lines_scanned += 1;
+            let low = line.to_lowercase();
+            let is_hitch = low.contains("hitch:");
+            let is_error = low.contains("error")
+                || low.contains("panic")
+                || low.contains("fatal")
+                || low.contains("crash")
+                || low.contains("exception")
+                || low.contains("access violation")
+                || low.contains("failed to");
+            if is_error {
+                errors.push(line.trim().to_string());
+            } else if is_hitch {
+                hitch_count += 1;
+                hitch_samples.push(line.trim().to_string());
+                if hitch_samples.len() > 3 {
+                    hitch_samples.remove(0);
+                }
+            } else if low.contains("warn") {
+                warnings.push(line.trim().to_string());
+            }
+        }
+    }
+    if errors.len() > 60 {
+        errors.drain(0..errors.len() - 60);
+    }
+    if warnings.len() > 60 {
+        warnings.drain(0..warnings.len() - 60);
+    }
+    let scrub = |v: Vec<String>| v.into_iter().map(|l| scrub_paths(&l)).collect();
+    ErrorReport {
+        problems: problems.iter().map(|p| scrub_paths(p)).collect(),
+        errors: scrub(errors),
+        warnings: scrub(warnings),
+        hitch_count,
+        hitch_samples: scrub(hitch_samples),
+        files_scanned,
+        lines_scanned,
+    }
+}
+
 fn log_tail_text(text: &str, max_chars: usize) -> String {
     let total = text.chars().count();
     if total <= max_chars {
@@ -3366,7 +3545,8 @@ fn main() {
             everything_log,
             properties_status,
             property_buy,
-            property_sell
+            property_sell,
+            error_report
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");

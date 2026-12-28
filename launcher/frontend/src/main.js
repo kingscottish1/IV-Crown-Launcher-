@@ -141,6 +141,8 @@ const els = {
   propertiesFilter: $("propertiesFilter"),
   propertiesSearch: $("propertiesSearch"),
   propertiesList: $("propertiesList"),
+  errorScanBtn: $("errorScanBtn"), errorCopyBtn: $("errorCopyBtn"),
+  errorCounts: $("errorCounts"), errorList: $("errorList"), errorReportOut: $("errorReportOut"),
   modsStatus: $("modsStatus"),
   modsOpenBtn: $("modsOpenBtn"),
   rainToggle2: $("rainToggle2"),
@@ -378,6 +380,9 @@ const HELP_TEXT = {
     propertiesFilter: "Filter the property list by category (businesses, shops, food & drink, homes) or show only what you own.",
     propertiesSearch: "Search properties by name, district or region.",
     propertiesList: "Every purchasable business/house from Crown Places with its price. Buy deducts registry cash; Sell refunds 90% of the price.",
+    errorScanBtn: "Problems scanner: reads the Crown log and the beside-core logs and lists every error, warning and setup problem (missing core/game/runtimes, low disk, low RAM) in one place. Also runs when the game exits.",
+    errorCopyBtn: "Copies the full error report — setup problems, every error/warning line found, frontend errors, scanned files and diagnostics — ready to paste into the Crown chat.",
+    errorList: "All problems found: setup problems first, then log errors (red), then warnings (amber). Frame hitches are counted with the worst few shown instead of spamming every line.",
     savesPickBtn: "Pick any folder by hand (e.g. where the old VODKA launcher kept its data). Crown points the core at it with LARP_DATA_DIR so those saves load. Use this if auto-find picked the wrong folder.",
     modsStatus: "The mods folder Crown/Kerosene use and how many .asi mod files are in it.",
     modsOpenBtn: "Open the mods folder in Explorer.",
@@ -1142,6 +1147,83 @@ async function refreshProperties() {
   }
 }
 
+const frontendErrors = [];
+window.addEventListener("error", (e) => {
+  frontendErrors.push(`JS error: ${e.message || "unknown"}${e.filename ? " (" + e.filename + ":" + (e.lineno || "?") + ")" : ""}`);
+  if (frontendErrors.length > 20) frontendErrors.shift();
+});
+window.addEventListener("unhandledrejection", (e) => {
+  frontendErrors.push("Unhandled rejection: " + String(e.reason && e.reason.message ? e.reason.message : e.reason));
+  if (frontendErrors.length > 20) frontendErrors.shift();
+});
+let lastErrorReport = null;
+function renderErrorReport(report) {
+  lastErrorReport = report;
+  const errs = report.errors || [];
+  const warns = report.warnings || [];
+  const probs = report.problems || [];
+  const hitches = report.hitch_count || 0;
+  els.errorCounts.textContent = `${errs.length ? "✗" : "✓"} ${errs.length} errors · ${warns.length + hitches} warnings · ${probs.length} setup problems · ${report.lines_scanned || 0} log lines scanned`;
+  els.errorCounts.style.color = errs.length ? "#ff6b6b" : "";
+  const box = els.errorList;
+  box.innerHTML = "";
+  const addLine = (cls, text) => {
+    const d = document.createElement("div");
+    d.className = cls;
+    d.textContent = text;
+    box.appendChild(d);
+  };
+  for (const p of probs) addLine("problem-line", "⚠ " + p);
+  for (const e of errs) addLine("err-line", e);
+  if (hitches > 0) addLine("warn-line", `⚠ ${hitches} frame hitch(es) (prep spikes) in log`);
+  for (const h of (report.hitch_samples || [])) addLine("warn-line", h);
+  for (const w of warns) addLine("warn-line", w);
+  if (!probs.length && !errs.length && !warns.length && !hitches) {
+    addLine("ok-line", "✓ No errors or warnings found in the logs.");
+  }
+}
+async function refreshErrorReport(auto) {
+  try {
+    const report = await invoke("error_report");
+    renderErrorReport(report);
+    if (auto && report.errors && report.errors.length) {
+      setStatus(`Game exited — ${report.errors.length} error(s) in the log. Open System → Problems scanner for details.`);
+    }
+    return report;
+  } catch (e) {
+    els.errorCounts.textContent = "scan failed: " + e;
+    return null;
+  }
+}
+async function copyErrorReport() {
+  try {
+    const report = lastErrorReport || (await refreshErrorReport(false));
+    if (!report) { setStatus("Error report scan failed — try Scan for errors first."); return; }
+    const parts = [];
+    parts.push("CROWN ERROR REPORT");
+    parts.push("== Setup problems ==");
+    parts.push((report.problems || []).length ? report.problems.join("\n") : "(none)");
+    parts.push(`== Errors (${(report.errors || []).length}) ==`);
+    parts.push((report.errors || []).length ? report.errors.join("\n") : "(none)");
+    parts.push(`== Warnings (${(report.warnings || []).length}) + ${report.hitch_count || 0} frame hitches ==`);
+    parts.push((report.warnings || []).length ? report.warnings.join("\n") : "(none)");
+    if ((report.hitch_samples || []).length) parts.push("-- worst hitches --\n" + report.hitch_samples.join("\n"));
+    parts.push("== Frontend errors ==");
+    parts.push(frontendErrors.length ? frontendErrors.join("\n") : "(none)");
+    parts.push("== Log files scanned ==");
+    parts.push((report.files_scanned || []).join("\n") || "(none)");
+    try { parts.push("== Diagnostics ==\n" + (await invoke("diagnostics"))); } catch (e) {}
+    const text = parts.join("\n\n");
+    els.errorReportOut.value = text;
+    els.errorReportOut.hidden = false;
+    let copied = false;
+    try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+    setStatus(copied
+      ? "Error report copied — paste it into the Crown chat and I'll fix from there."
+      : "Error report shown below — select all, copy, and paste it into the Crown chat.");
+  } catch (e) { setStatus("Copy error report failed: " + e); }
+}
+
 async function init() {
 
 // ---- Matrix rain background (transparent window, lightweight) ----
@@ -1239,7 +1321,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       if (runChecking) return;
       runChecking = true;
       try {
-        if (!(await invoke("is_running"))) stopRunTimer();
+        if (!(await invoke("is_running"))) { stopRunTimer(); refreshErrorReport(true); }
       } catch (e) { /* advisory */ } finally { runChecking = false; }
     }, 1000);
   };
@@ -1439,6 +1521,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   refreshProfiles();
   refreshPlaces();
   refreshProperties();
+  refreshErrorReport(false);
   refreshSaves();
   els.placesInstallBtn.addEventListener("click", async () => {
     try { setStatus(await invoke("install_crown_places")); }
@@ -1632,6 +1715,8 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   $("savesRefreshBtn").addEventListener("click", () => { refreshSaves(); });
   els.propertiesFilter.addEventListener("change", renderProperties);
   els.propertiesSearch.addEventListener("input", renderProperties);
+  els.errorScanBtn.addEventListener("click", () => refreshErrorReport(false));
+  els.errorCopyBtn.addEventListener("click", copyErrorReport);
   $("savesPickBtn").addEventListener("click", async () => {
     try {
       const picked = await invoke("pick_saves_dir");
