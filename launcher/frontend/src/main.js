@@ -436,6 +436,7 @@ function applyPresetSelection(keepFields) {
 const QUICK_PROFILES = {
   maxfps: { preset: "potato", upscaler: "fsr", texture_detail: "2 levels down", texture_sharpness: "sharp", sharpening: "0.0", aniso: "off", no_mods: true, draw_scale: "50", traffic_density: "50", crowd_density: "50", render_scale: "1/2", rt_mode: "off", depth_of_field: false, vignette: false, aim_vignette: false, dark_edges: false, heat_haze: false, frame_batch_pool: "32", subrender_workers: "8" },
   performance: { preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", texture_sharpness: "sharp", sharpening: "0.3", aniso: "", no_mods: false, frame_batch_pool: "24", subrender_workers: "8" },
+  stable: { label: "Stable driving", preset: "low-ram", upscaler: "dlss", texture_detail: "1 level down", draw_scale: "50", traffic_density: "50", crowd_density: "50", frame_batch_pool: "24", subrender_workers: "8", stream_speed: "", adaptive_mips: false, host_ram_floor_mb: "2048" },
   balanced: { preset: "3060-low-vram", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false },
   quality: { preset: "ultra", upscaler: "dlss", frame_generation: "2x", frame_generator: "dlss", texture_detail: "full", texture_sharpness: "sharp", sharpening: "0.5", aniso: "", no_mods: false, ray_reconstruction: true, full_reflections: true },
   custom: { preset: "custom" },
@@ -489,6 +490,9 @@ function applyQuickProfile(key) {
     if (p.render_scale !== undefined) els.renderScaleSel.value = p.render_scale;
     if (p.frame_batch_pool !== undefined) els.batchPoolSel.value = p.frame_batch_pool;
     if (p.subrender_workers !== undefined) els.subrenderWorkersSel.value = p.subrender_workers;
+    if (p.stream_speed !== undefined) els.streamSel.value = p.stream_speed;
+    if (p.adaptive_mips !== undefined) els.adaptiveToggle.checked = p.adaptive_mips;
+    if (p.host_ram_floor_mb !== undefined) els.ramFloorSel.value = p.host_ram_floor_mb;
     if (p.frame_generation !== undefined) els.fgSel.value = p.frame_generation;
     if (p.frame_generator !== undefined) els.fgGenSel.value = p.frame_generator;
     if (p.rt_mode !== undefined) els.rtSel.value = p.rt_mode;
@@ -500,7 +504,7 @@ function applyQuickProfile(key) {
   }
   updateProfileSummary();
   save();
-  setStatus("Profile applied: " + key + " — tweak anything, then Launch.");
+  setStatus("Profile applied: " + (p.label || key) + " — tweak anything, then Launch.");
 }
 
 
