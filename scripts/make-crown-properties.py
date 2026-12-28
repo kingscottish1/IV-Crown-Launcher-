@@ -47,6 +47,7 @@ def price_for(pid: str, name: str, category: str, region: str) -> int:
 
 def main() -> None:
     props = []
+    seen_ids = set()  # locations.txt contains a few identical duplicate lines
     for line in SRC.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -59,6 +60,9 @@ def main() -> None:
         category, name = parts[6].strip(), parts[8].strip()
         if category not in RANGES or not name:
             continue
+        if pid in seen_ids:
+            continue
+        seen_ids.add(pid)
         try:
             x, y, z = float(xs), float(ys), float(zs)
         except ValueError:

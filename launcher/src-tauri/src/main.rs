@@ -1944,10 +1944,6 @@ fn system_info() -> SystemInfo {
     }
 }
 
-/// One-shot help text for bug reports, like the old launcher's
-/// "Copy diagnostics": personal paths are replaced before it leaves
-/// the machine.
-#[tauri::command]
 #[cfg(windows)]
 fn free_disk_gb(dir: &Path) -> Option<f64> {
     use std::os::windows::ffi::OsStrExt;
@@ -1982,6 +1978,10 @@ fn free_disk_gb(_dir: &Path) -> Option<f64> {
     None
 }
 
+/// One-shot help text for bug reports, like the old launcher's
+/// "Copy diagnostics": personal paths are replaced before it leaves
+/// the machine.
+#[tauri::command]
 fn diagnostics() -> String {
     let settings = load_settings();
     let core = find_core(&settings.core_override);

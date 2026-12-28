@@ -46,7 +46,7 @@ done
 if [ -z "$missing" ]; then ok "every invoke() target exists in main.rs"; else bad "invoke() targets missing in Rust:$missing"; fi
 
 # 4. Every #[tauri::command] fn is registered in generate_handler
-registered=$(grep -A1 '#\[tauri::command\]' "$MAIN_RS" | grep -oE 'fn [a-z_]+\(' | sed -E 's/fn ([a-z_]+)\(/\1/' | sort -u)
+registered=$(grep -A3 '#\[tauri::command\]' "$MAIN_RS" | grep -oE 'fn [a-z_]+\(' | sed -E 's/fn ([a-z_]+)\(/\1/' | sort -u)
 missing=""
 for c in $registered; do
   grep -qE "^[[:space:]]*$c,?$" "$MAIN_RS" || missing="$missing $c"

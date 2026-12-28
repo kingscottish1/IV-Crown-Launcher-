@@ -1037,17 +1037,6 @@
    "z": 0.0
   },
   {
-   "id": "L2195",
-   "name": "Electrotoke",
-   "category": "Businesses & Other",
-   "district": "Ocean Beach",
-   "region": "Vice Beach",
-   "price": 968000,
-   "x": 1754.8,
-   "y": 1248.5,
-   "z": 0.0
-  },
-  {
    "id": "L4860",
    "name": "Endzone",
    "category": "Businesses & Other",
@@ -4906,17 +4895,6 @@
    "price": 1733000,
    "x": 1737.1,
    "y": 518.6,
-   "z": 0.0
-  },
-  {
-   "id": "L4945",
-   "name": "Pizza This",
-   "category": "Food & Drink",
-   "district": "Ocean Beach",
-   "region": "Vice Beach",
-   "price": 818000,
-   "x": 1751.5,
-   "y": 688.8,
    "z": 0.0
   },
   {
