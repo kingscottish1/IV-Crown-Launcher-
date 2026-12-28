@@ -390,6 +390,123 @@ fn find_core(over: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+/// Display-brand strings swapped in the patched core copy. Every
+/// replacement is the same byte length as the original ("Vodka" and
+/// "Crown" are both 5 letters), so all offsets/lengths inside the
+/// binary stay valid. Lowercase identifiers (file names such as
+/// vodka.log, module paths) are deliberately left untouched.
+const BRAND_REPLACEMENTS: &[(&[u8], &[u8])] = &[
+    (b"VODKA", b"CROWN"),
+    (b"Vodka", b"Crown"),
+    (b"V\x00O\x00D\x00K\x00A\x00", b"C\x00R\x00O\x00W\x00N\x00"),
+    (b"V\x00o\x00d\x00k\x00a\x00", b"C\x00r\x00o\x00w\x00n\x00"),
+];
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn replace_all_bytes(hay: &mut [u8], needle: &[u8], repl: &[u8]) -> usize {
+    if needle.is_empty() || repl.len() != needle.len() || hay.len() < needle.len() {
+        return 0;
+    }
+    let mut count = 0usize;
+    let mut i = 0usize;
+    while i + needle.len() <= hay.len() {
+        if &hay[i..i + needle.len()] == needle {
+            hay[i..i + needle.len()].copy_from_slice(repl);
+            count += 1;
+            i += needle.len();
+        } else {
+            i += 1;
+        }
+    }
+    count
+}
+
+fn count_bytes(hay: &[u8], needle: &[u8]) -> usize {
+    if needle.is_empty() || hay.len() < needle.len() {
+        return 0;
+    }
+    let mut count = 0usize;
+    let mut i = 0usize;
+    while i + needle.len() <= hay.len() {
+        if &hay[i..i + needle.len()] == needle {
+            count += 1;
+            i += needle.len();
+        } else {
+            i += 1;
+        }
+    }
+    count
+}
+
+/// Creates/refreshes `crown.exe` beside the stock `vodka.exe` with
+/// the VODKA display words swapped to Crown (same byte lengths), so
+/// the in-game F9/F10 overlays stop saying VODKA. The stock binary
+/// is never modified -- delete crown.exe to go back to stock. A
+/// marker file records the stock size+hash the copy was patched
+/// from, so a replaced/updated vodka.exe gets re-patched. Any
+/// failure falls back to launching the stock core.
+fn patch_core_copy(stock: &Path, target: &Path) -> Result<(), String> {
+    let bytes = fs::read(stock).map_err(|e| format!("read {}: {e}", stock.display()))?;
+    let fingerprint = format!("{}:{:016x}", bytes.len(), fnv1a64(&bytes));
+    let marker = target.with_file_name("crown-core-patch.txt");
+    if target.is_file() {
+        if let Ok(m) = fs::read_to_string(&marker) {
+            if m.trim() == fingerprint {
+                return Ok(());
+            }
+        }
+    }
+    let mut patched = bytes;
+    let mut replaced = 0usize;
+    for (from, to) in BRAND_REPLACEMENTS {
+        replaced += replace_all_bytes(&mut patched, from, to);
+    }
+    if replaced == 0 {
+        return Err("no VODKA brand strings found in stock core".to_string());
+    }
+    let tmp = target.with_file_name("crown.exe.tmp");
+    fs::write(&tmp, &patched).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    let _ = fs::remove_file(target);
+    fs::rename(&tmp, target).map_err(|e| format!("rename to {}: {e}", target.display()))?;
+    fs::write(&marker, &fingerprint).map_err(|e| format!("write {}: {e}", marker.display()))?;
+    Ok(())
+}
+
+/// Core to actually run: a branded crown.exe copy when using the
+/// default beside-launcher core; the user's chosen binary untouched
+/// when they set an override (or $CROWN_EXE).
+fn ensure_branded_core(over: &str) -> Option<PathBuf> {
+    let custom = !over.trim().is_empty()
+        || std::env::var("CROWN_EXE")
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+    if custom {
+        return find_core(over);
+    }
+    let base = exe_dir();
+    let stock = [base.join("vodka.exe"), base.join("..").join("vodka.exe")]
+        .into_iter()
+        .find(|p| p.is_file());
+    match stock {
+        Some(stock) => {
+            let target = stock.with_file_name("crown.exe");
+            match patch_core_copy(&stock, &target) {
+                Ok(()) => Some(target),
+                Err(_) => Some(stock),
+            }
+        }
+        None => find_core(over),
+    }
+}
+
 #[cfg(windows)]
 fn hide_console(cmd: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -940,7 +1057,7 @@ fn launch(
     state: tauri::State<'_, AppState>,
     settings: Settings,
 ) -> Result<String, String> {
-    let core = find_core(&settings.core_override).ok_or(
+    let core = ensure_branded_core(&settings.core_override).ok_or(
         "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
          beside this launcher — or set a core override.",
     )?;
@@ -985,7 +1102,7 @@ fn prepare_shaders(
     state: tauri::State<'_, AppState>,
     settings: Settings,
 ) -> Result<String, String> {
-    let core = find_core(&settings.core_override).ok_or(
+    let core = ensure_branded_core(&settings.core_override).ok_or(
         "Crown core not found. Looked for crown.exe, then legacy vodka.exe, \
          beside this launcher — or set a core override.",
     )?;
@@ -1212,6 +1329,16 @@ fn pick_game_exe() -> Result<String, String> {
 #[tauri::command]
 fn pick_core_exe() -> Result<String, String> {
     pick_exe("Select the Crown core (crown.exe)")
+}
+
+#[tauri::command]
+fn pick_saves_dir() -> Result<String, String> {
+    let picked = rfd::FileDialog::new()
+        .set_title("Select the folder holding your saves (data folder with a <SCID>/saves folder inside)")
+        .pick_folder();
+    Ok(picked
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -1972,6 +2099,7 @@ struct SaveCandidate {
     path: String,
     exists: bool,
     file_count: usize,
+    save_files: usize,
     save_dirs: Vec<String>,
     effective: bool,
 }
@@ -2045,7 +2173,108 @@ fn push_data_candidate(out: &mut Vec<(String, PathBuf)>, label: &str, path: Path
     }
 }
 
-fn data_dir_candidates() -> Vec<(String, PathBuf)> {
+fn looks_like_scid(name: &str) -> bool {
+    name.len() >= 6 && name.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Files under save folders whose parent looks like a console SCID
+/// (e.g. `<data>/7952987A/saves/...`) -- the core's real layout.
+fn save_file_count(dir: &Path) -> usize {
+    let mut total = 0usize;
+    for sd in find_save_dirs(dir, 3) {
+        let p = Path::new(&sd);
+        let scid_ok = p
+            .parent()
+            .and_then(|d| d.file_name())
+            .map(|n| looks_like_scid(&n.to_string_lossy()))
+            .unwrap_or(false);
+        if scid_ok {
+            total += count_files_capped(p, 5000);
+        }
+        if total >= 5000 {
+            break;
+        }
+    }
+    total
+}
+
+/// Files under any save-named folder (fallback scoring when no
+/// SCID-shaped layout exists anywhere).
+fn any_save_file_count(dir: &Path) -> usize {
+    let mut total = 0usize;
+    for sd in find_save_dirs(dir, 3) {
+        total += count_files_capped(Path::new(&sd), 5000);
+        if total >= 5000 {
+            break;
+        }
+    }
+    total
+}
+
+const HUNT_SKIP_DIRS: &[&str] = &[
+    "packages",
+    "programs",
+    "temp",
+    "cache",
+    "code cache",
+    "gpucache",
+    "node_modules",
+    ".git",
+    "pnpm",
+    "yarn",
+];
+
+fn hunt_saves_in(
+    dir: &Path,
+    depth: usize,
+    budget: &mut usize,
+    out: &mut Vec<(String, PathBuf)>,
+) {
+    if depth == 0 || *budget == 0 {
+        return;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        if *budget == 0 {
+            return;
+        }
+        *budget -= 1;
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if name == "saves" || name == "save" {
+            // Data root is the parent of the <SCID> folder.
+            if let Some(scid_dir) = p.parent() {
+                let root = scid_dir
+                    .parent()
+                    .map(|d| d.to_path_buf())
+                    .unwrap_or_else(|| scid_dir.to_path_buf());
+                push_data_candidate(out, "found saves (scan)", root);
+            }
+        }
+        if HUNT_SKIP_DIRS.contains(&name.as_str()) {
+            continue;
+        }
+        hunt_saves_in(&p, depth - 1, budget, out);
+    }
+}
+
+fn env_dir(var: &str) -> Option<PathBuf> {
+    match std::env::var(var) {
+        Ok(v) if !v.trim().is_empty() => Some(PathBuf::from(v.trim())),
+        _ => None,
+    }
+}
+
+fn data_dir_candidates(game_path: &str) -> Vec<(String, PathBuf)> {
     let core_dir = find_core("")
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(exe_dir);
@@ -2056,27 +2285,95 @@ fn data_dir_candidates() -> Vec<(String, PathBuf)> {
         }
     }
     push_data_candidate(&mut out, "beside-core data", core_dir.join("data"));
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        if !local.trim().is_empty() {
-            let base = Path::new(local.trim());
-            push_data_candidate(&mut out, "AppData (larp)", base.join("larp").join("data"));
-            push_data_candidate(&mut out, "AppData (vodka, legacy)", base.join("vodka").join("data"));
-        }
+    if let Some(local) = env_dir("LOCALAPPDATA") {
+        push_data_candidate(&mut out, "AppData (larp)", local.join("larp").join("data"));
+        push_data_candidate(&mut out, "AppData (vodka, legacy)", local.join("vodka").join("data"));
     }
     push_data_candidate(&mut out, "launcher folder data", exe_dir().join("data"));
+    // Wider hunt for a VODKA install kept somewhere else: any
+    // <SCID>/saves folder under the usual profile locations maps
+    // back to its data root.
+    let mut budget: usize = 60_000;
+    let mut roots: Vec<(PathBuf, usize)> = Vec::new();
+    if let Some(p) = env_dir("USERPROFILE") {
+        roots.push((p.join("Documents"), 6));
+        roots.push((p.join("Desktop"), 5));
+        roots.push((p.join("Downloads"), 4));
+    }
+    if let Some(v) = env_dir("LOCALAPPDATA") {
+        roots.push((v, 4));
+    }
+    if let Some(v) = env_dir("APPDATA") {
+        roots.push((v, 4));
+    }
+    for (root, depth) in &roots {
+        hunt_saves_in(root, *depth, &mut budget, &mut out);
+    }
+    // Saves kept beside the game install itself.
+    let gp = game_path.trim();
+    if !gp.is_empty() {
+        let gfile = PathBuf::from(gp);
+        let mut bases: Vec<PathBuf> = Vec::new();
+        if let Some(d) = gfile.parent() {
+            bases.push(d.to_path_buf());
+            if let Some(p) = d.parent() {
+                bases.push(p.to_path_buf());
+                if let Some(pp) = p.parent() {
+                    bases.push(pp.to_path_buf());
+                }
+            }
+        }
+        for b in &bases {
+            hunt_saves_in(b, 3, &mut budget, &mut out);
+        }
+    }
     out
 }
 
-/// Auto-find: the first candidate folder that actually contains save
-/// folders (`<SCID>/saves/...`), like Find-my-game for saves. This is
-/// what makes a VODKA install's saves just load under Crown.
-fn find_best_saves_dir() -> Option<PathBuf> {
-    for (_, path) in data_dir_candidates() {
-        if path.is_dir() && !find_save_dirs(&path, 3).is_empty() {
-            return Some(path);
+/// Auto-find: the candidate folder whose save folders hold the most
+/// save files, like Find-my-game for saves. Scoring by real content
+/// (not folder order) matters because Crown's own launches create
+/// an empty `<SCID>/saves` beside the core, which must not shadow
+/// the real VODKA saves kept in another folder.
+fn find_best_saves_dir(game_path: &str) -> Option<PathBuf> {
+    let candidates = data_dir_candidates(game_path);
+    let mut best: Option<(usize, PathBuf)> = None;
+    for (_, path) in &candidates {
+        if !path.is_dir() {
+            continue;
+        }
+        let score = save_file_count(path);
+        if score == 0 {
+            continue;
+        }
+        let better = match &best {
+            Some((bs, _)) => score > *bs,
+            None => true,
+        };
+        if better {
+            best = Some((score, path.clone()));
         }
     }
-    None
+    if best.is_some() {
+        return best.map(|(_, p)| p);
+    }
+    for (_, path) in &candidates {
+        if !path.is_dir() {
+            continue;
+        }
+        let score = any_save_file_count(path);
+        if score == 0 {
+            continue;
+        }
+        let better = match &best {
+            Some((bs, _)) => score > *bs,
+            None => true,
+        };
+        if better {
+            best = Some((score, path.clone()));
+        }
+    }
+    best.map(|(_, p)| p)
 }
 
 fn effective_data_dir(settings: &Settings) -> PathBuf {
@@ -2084,7 +2381,7 @@ fn effective_data_dir(settings: &Settings) -> PathBuf {
     if !chosen.is_empty() {
         return PathBuf::from(chosen);
     }
-    if let Some(best) = find_best_saves_dir() {
+    if let Some(best) = find_best_saves_dir(&settings.game_path) {
         return best;
     }
     core_data_dir()
@@ -2102,7 +2399,7 @@ fn saves_status(settings: Settings) -> SavesStatus {
     let beside = core_dir.join("data");
     let effective = effective_data_dir(&settings);
     let chosen_owned = settings.saves_data_dir.trim().to_string();
-    let best = find_best_saves_dir();
+    let best = find_best_saves_dir(&settings.game_path);
     let env_set = std::env::var("LARP_DATA_DIR")
         .map(|v| !v.trim().is_empty())
         .unwrap_or(false);
@@ -2119,7 +2416,7 @@ fn saves_status(settings: Settings) -> SavesStatus {
     };
     let save_dirs = find_save_dirs(&effective, 3);
     let save_files = count_files_capped(&effective, 5000);
-    let candidates = data_dir_candidates()
+    let candidates = data_dir_candidates(&settings.game_path)
         .iter()
         .map(|(label, path)| {
             let exists = path.is_dir();
@@ -2128,6 +2425,7 @@ fn saves_status(settings: Settings) -> SavesStatus {
                 path: path.display().to_string(),
                 exists,
                 file_count: if exists { count_files_capped(path, 5000) } else { 0 },
+                save_files: save_file_count(path),
                 save_dirs: find_save_dirs(path, 3).into_iter().take(4).collect(),
                 effective: *path == effective,
             }
@@ -2235,6 +2533,44 @@ fn everything_log(settings: Settings) -> String {
             "env {key}: {}\n",
             if v.trim().is_empty() { "(unset)" } else { v.trim() }
         ));
+    }
+    out.push_str("\n-- branded core (crown.exe patch) --\n");
+    {
+        let base = exe_dir();
+        let stock = [base.join("vodka.exe"), base.join("..").join("vodka.exe")]
+            .into_iter()
+            .find(|p| p.is_file());
+        match stock {
+            Some(stock) => {
+                let target = stock.with_file_name("crown.exe");
+                out.push_str(&format!("stock core: {}\n", stock.display()));
+                if target.is_file() {
+                    out.push_str(&format!("patched crown.exe: {}\n", target.display()));
+                    if let (Ok(sb), Ok(tb)) = (fs::read(&stock), fs::read(&target)) {
+                        out.push_str(&format!(
+                            "leftover VODKA words in crown.exe: {}\n",
+                            count_bytes(&tb, b"VODKA") + count_bytes(&tb, b"Vodka")
+                        ));
+                        out.push_str(&format!(
+                            "CROWN words in crown.exe: {}\n",
+                            count_bytes(&tb, b"CROWN") + count_bytes(&tb, b"Crown")
+                        ));
+                        let fp = format!("{}:{:016x}", sb.len(), fnv1a64(&sb));
+                        let marker = target.with_file_name("crown-core-patch.txt");
+                        let m = fs::read_to_string(&marker).unwrap_or_default();
+                        out.push_str(&format!(
+                            "patch marker matches stock: {}\n",
+                            m.trim() == fp
+                        ));
+                    }
+                } else {
+                    out.push_str("patched crown.exe: (not created yet -- created on launch)\n");
+                }
+            }
+            None => {
+                out.push_str("no stock vodka.exe beside launcher (custom core path?)\n");
+            }
+        }
     }
     push_json_section(&mut out, "system", &system_info());
     push_json_section(&mut out, "setup status", &setup_status(core_override.clone()));
@@ -2657,6 +2993,7 @@ fn main() {
             places_status,
             install_crown_places,
             saves_status,
+            pick_saves_dir,
             everything_log
         ])
         .run(tauri::generate_context!())

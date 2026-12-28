@@ -132,6 +132,7 @@ const els = {
   savesStatus: $("savesStatus"),
   savesRefreshBtn: $("savesRefreshBtn"),
   savesOpenBtn: $("savesOpenBtn"),
+  savesPickBtn: $("savesPickBtn"),
   modsStatus: $("modsStatus"),
   modsOpenBtn: $("modsOpenBtn"),
   rainToggle2: $("rainToggle2"),
@@ -356,6 +357,7 @@ const HELP_TEXT = {
     savesStatus: "Where Crown launches the core with its data (saves/settings), computed exactly like the VODKA launcher: LARP_DATA_DIR override, else beside-core data folder, else %LOCALAPPDATA%\\larp\\data. Save folders found inside are listed — those are your existing saves, loaded unchanged.",
     savesRefreshBtn: "Re-check the saves/data and mods folders right now (after installing mods or copying saves by hand).",
     savesOpenBtn: "Open the data folder Crown uses (where saves live) in Explorer. Same folder the old VODKA launcher used.",
+    savesPickBtn: "Pick any folder by hand (e.g. where the old VODKA launcher kept its data). Crown points the core at it with LARP_DATA_DIR so those saves load. Use this if auto-find picked the wrong folder.",
     modsStatus: "The mods folder Crown/Kerosene use and how many .asi mod files are in it.",
     modsOpenBtn: "Open the mods folder in Explorer.",
     rainToggle2: "Same Matrix rain switch as the header. Pure looks, tiny CPU cost, pauses while hidden.",
@@ -985,6 +987,11 @@ async function refreshSaves() {
     } else {
       bits.push("No save folders found in any known location yet — after your first Crown launch, saves appear in the folder above.");
     }
+    const effCand = (s.candidates || []).find((c) => c.effective);
+    const bestCand = (s.candidates || []).reduce((a, c) => (c.save_files > (a ? a.save_files : 0) ? c : a), null);
+    if (effCand && !effCand.save_files && bestCand && bestCand.save_files > 0) {
+      bits.push(`⚠ Crown is not using the folder with ${bestCand.save_files} save file(s) (${bestCand.path}) — click "Use this folder" there below, or "Choose saves folder…".`);
+    }
     els.savesStatus.textContent = bits.join("\n");
     els.modsStatus.textContent = s.mods_exists
       ? `Mods folder: ${s.mods_dir} (${s.asi_count} .asi mod file(s) found).`
@@ -1023,7 +1030,7 @@ async function refreshSaves() {
       const info = document.createElement("span");
       info.className = "hint";
       info.style.margin = "0";
-      const saveTxt = c.save_dirs && c.save_dirs.length ? ` · ${c.save_dirs.length} save folder(s)` : "";
+      const saveTxt = c.save_dirs && c.save_dirs.length ? ` · ${c.save_files} save file(s) in ${c.save_dirs.length} save folder(s)` : "";
       info.textContent = `${c.label}: ${c.path}${c.exists ? ` (${c.file_count} files${saveTxt})` : " (not present)"}${c.effective ? " — IN USE" : ""}`;
       row.appendChild(info);
       if (!c.effective && c.exists) {
@@ -1384,6 +1391,17 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     catch (e) { setStatus("Open saves failed: " + e); }
   });
   $("savesRefreshBtn").addEventListener("click", () => { refreshSaves(); });
+  $("savesPickBtn").addEventListener("click", async () => {
+    try {
+      const picked = await invoke("pick_saves_dir");
+      if (picked) {
+        els.savesDataDirIn.value = picked;
+        await invoke("save_settings", { settings: { ...collect(), saves_data_dir: picked } });
+        setStatus(`Saves folder set: ${picked}`);
+        await refreshSaves();
+      }
+    } catch (e) { setStatus("Could not pick saves folder: " + e); }
+  });
   $("savesOpenBtn").addEventListener("click", async () => {
     try { setStatus(await invoke("open_data_folder", { kind: "saves" })); }
     catch (e) { setStatus("Open saves failed: " + e); }
