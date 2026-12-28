@@ -14,6 +14,7 @@ const els = {
   rrToggle: $("rrToggle"), rawToggle: $("rawToggle"), fullReflToggle: $("fullReflToggle"),
   reflexSel: $("reflexSel"), vsyncSel: $("vsyncSel"), renderScaleSel: $("renderScaleSel"),
   drawSel: $("drawSel"), trafficSel: $("trafficSel"), crowdSel: $("crowdSel"),
+  drawVal: $("drawVal"), trafficVal: $("trafficVal"), crowdVal: $("crowdVal"),
   perfOverlaySel: $("perfOverlaySel"),
   overlayThemeSel: $("overlayThemeSel"),
   batchPoolSel: $("batchPoolSel"),
@@ -246,9 +247,9 @@ const HELP_TEXT = {
   reflexSel: "NVIDIA Reflex lowers input delay a lot by keeping the CPU from queuing frames ahead of the GPU. Boost also holds GPU clocks high, at more power draw.",
   vsyncSel: "VSync on removes tearing but can add input delay; off is most responsive. The FPS cap plus pacing usually handles tearing better.",
   renderScaleSel: "Render scale: render at a fraction of the output, then upscale. 1/2 is a huge FPS win on weak GPUs with a softer picture.",
-  drawSel: "Draw distance scale: lower fixes streaming stutter, especially on single-stick RAM. Also tweakable live in F10.",
-  trafficSel: "Traffic density scale: road and parked vehicle spawn density. Lower cuts CPU simulation and draw load — smoother driving.",
-  crowdSel: "Pedestrian density scale: lower means smoother gameplay in crowds and less CPU load.",
+  drawSel: "Draw distance slider (leftmost = core default): lower fixes streaming stutter, especially on single-stick RAM. Also tweakable live in F10.",
+  trafficSel: "Traffic density slider (leftmost = core default): road and parked vehicle spawn density. Lower cuts CPU simulation and draw load — smoother driving.",
+  crowdSel: "Pedestrian density slider (leftmost = core default): lower means smoother gameplay in crowds and less CPU load.",
   perfOverlaySel: "Performance overlay starting mode: Simple or Full shows FPS, VRAM and frame times. F9 cycles it in game.",
   panelKeySel: "Performance overlay key (default F9). Off disables the shortcut only; the overlay itself stays available in settings.",
   dlssPresetInput: "DLSS AI model preset letter (Advanced). Blank = Auto. Each preset trades sharpness against stability; demanding presets can stutter on weaker GPUs.",
@@ -384,7 +385,7 @@ const HELP_TEXT = {
     errorCopyBtn: "Copies the full error report — setup problems, every error/warning line found, frontend errors, scanned files and diagnostics — ready to paste into the Crown chat.",
     errorList: "All problems found: setup problems first, then log errors (red), then warnings (amber). Frame hitches are counted with the worst few shown instead of spamming every line.",
     savesPickBtn: "Pick any folder by hand (e.g. where the old VODKA launcher kept its data). Crown points the core at it with LARP_DATA_DIR so those saves load. Use this if auto-find picked the wrong folder.",
-    modsStatus: "The mods folder Crown/Kerosene use and how many .asi mod files are in it.",
+    modsStatus: "The mods folder the kingscottish1 mod menu uses, and how many .asi mod files are in it.",
     modsOpenBtn: "Open the mods folder in Explorer.",
     rainToggle2: "Same Matrix rain switch as the header. Pure looks, tiny CPU cost, pauses while hidden.",
     launcherSavesBtn: "Open the saves/data folder in Explorer.",
@@ -392,7 +393,7 @@ const HELP_TEXT = {
     launcherDataBtn: "Open the core data folder in Explorer.",
     launcherLogBtn: "Open the folder with Crown logs in Explorer.",
     launcherQuitBtn: "Quits the Crown launcher itself (the game keeps running if it is up — use Stop game first if you want it closed too).",
-  placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed Kerosene locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
+  placesInstallBtn: "Merges the Crown places pack (1,414 locations incl. homes and businesses) into your installed kingscottish1 locations.txt inside the mods folder. Backup kept (locations.txt.crown-backup), safe to press repeatedly — already-present places are skipped. Pure data merge; your game files are untouched.",
   "console-series-s": "Series S console quality: lighter quality table, resolution/FPS back to core defaults. Best for weak GPUs.",
   "console-series-x": "Series X console quality: heavier quality table, resolution/FPS back to core defaults. Needs a strong GPU.",
   "console-ps5pro": "PS5 Pro: the max-everything preset name, riding the Series X profile with every dial maxed (the core has no ps5 token). Expect stutter — it is a quality build.",
@@ -474,6 +475,7 @@ function applyHintExtras(hint) {
   if (hint.dark_edges !== undefined) els.darkEdgesToggle.checked = hint.dark_edges;
   if (hint.heat_haze !== undefined) els.heatHazeToggle.checked = hint.heat_haze;
   if (hint.rain_fix !== undefined) els.rainFixToggle.checked = hint.rain_fix;
+  syncSliderLabels();
 }
 
 function applyQuickProfile(key) {
@@ -496,6 +498,7 @@ function applyQuickProfile(key) {
     if (p.draw_scale !== undefined) els.drawSel.value = p.draw_scale;
     if (p.traffic_density !== undefined) els.trafficSel.value = p.traffic_density;
     if (p.crowd_density !== undefined) els.crowdSel.value = p.crowd_density;
+    syncSliderLabels();
     if (p.render_scale !== undefined) els.renderScaleSel.value = p.render_scale;
     if (p.frame_batch_pool !== undefined) els.batchPoolSel.value = p.frame_batch_pool;
     if (p.subrender_workers !== undefined) els.subrenderWorkersSel.value = p.subrender_workers;
@@ -525,8 +528,8 @@ async function refreshPlaces() {
       ? "Pack: " + fmt(p.total) + " places — " + fmt(p.homes) + " homes, " + fmt(p.businesses) + " businesses, " + fmt(p.shops) + " shops, " + fmt(p.food_drink) + " food & drink, " + fmt(p.hotels) + " hotels."
       : "Places pack not found beside the launcher (mods/Kerosene/locations.txt).";
     line += p.installed
-      ? " Installed Kerosene table: " + fmt(p.installed_entries) + " entries (" + p.installed_path + ")."
-      : " Kerosene places file not installed yet at " + p.installed_path + " — Install Kerosene via the Mods button first, then press the install button below.";
+      ? " Installed kingscottish1 table: " + fmt(p.installed_entries) + " entries (" + p.installed_path + ")."
+      : " kingscottish1 places file not installed yet at " + p.installed_path + " — Install the kingscottish1 mod via the Mods button first, then press the install button below.";
     els.placesStatus.textContent = line;
   } catch (e) { /* advisory */ }
 }
@@ -575,9 +578,9 @@ function collect() {
     reflex: els.reflexSel.value,
     vsync: els.vsyncSel.value,
     render_scale: els.renderScaleSel.value,
-    draw_scale: els.drawSel.value,
-    traffic_density: els.trafficSel.value,
-    crowd_density: els.crowdSel.value,
+    draw_scale: sliderVal("drawSel"),
+    traffic_density: sliderVal("trafficSel"),
+    crowd_density: sliderVal("crowdSel"),
     perf_overlay: els.perfOverlaySel.value,
     overlay_theme: els.overlayThemeSel.value,
     frame_batch_pool: els.batchPoolSel.value,
@@ -728,9 +731,10 @@ function apply(settings) {
   els.reflexSel.value = settings.reflex || "";
   els.vsyncSel.value = settings.vsync || "";
   els.renderScaleSel.value = settings.render_scale || "";
-  els.drawSel.value = settings.draw_scale || "";
-  els.trafficSel.value = settings.traffic_density || "";
-  els.crowdSel.value = settings.crowd_density || "";
+  els.drawSel.value = settings.draw_scale ? settings.draw_scale : "0";
+  els.trafficSel.value = settings.traffic_density ? settings.traffic_density : "0";
+  els.crowdSel.value = settings.crowd_density ? settings.crowd_density : "0";
+  syncSliderLabels();
   els.perfOverlaySel.value = settings.perf_overlay || "";
   els.overlayThemeSel.value = settings.overlay_theme || "crown";
   els.batchPoolSel.value = settings.frame_batch_pool || "";
@@ -1035,7 +1039,7 @@ async function refreshSaves() {
     els.savesStatus.textContent = bits.join("\n");
     els.modsStatus.textContent = s.mods_exists
       ? `Mods folder: ${s.mods_dir} (${s.asi_count} .asi mod file(s) found).`
-      : `Mods folder not found yet: ${s.mods_dir} — install Kerosene from the checklist (Game tab) or create it beside the core.`;
+      : `Mods folder not found yet: ${s.mods_dir} — install the kingscottish1 mod from the checklist (Game tab) or create it beside the core.`;
     const box = els.savesCandidates;
     box.innerHTML = "";
     async function chooseSaves(path) {
@@ -1224,6 +1228,21 @@ async function copyErrorReport() {
   } catch (e) { setStatus("Copy error report failed: " + e); }
 }
 
+function sliderVal(id) {
+  const el = document.getElementById(id);
+  const v = el ? el.value : "";
+  return v === "0" ? "" : v;
+}
+function syncSliderLabels() {
+  const pairs = [["drawSel", "drawVal"], ["trafficSel", "trafficVal"], ["crowdSel", "crowdVal"]];
+  for (const [id, vid] of pairs) {
+    const el = document.getElementById(id);
+    const lab = document.getElementById(vid);
+    if (!el || !lab) continue;
+    lab.textContent = el.value === "0" ? "Default" : el.value + "%";
+  }
+}
+
 async function init() {
 
 // ---- Matrix rain background (transparent window, lightweight) ----
@@ -1259,7 +1278,7 @@ function rainStep(t) {
   for (let i = 0; i < rainState.cols; i++) {
     const d = rainState.drops[i];
     const ch = glyphs[(Math.random() * glyphs.length) | 0];
-    ctx.fillStyle = Math.random() < 0.06 ? "rgba(190,255,215,0.85)" : "rgba(0,255,140,0.5)";
+    ctx.fillStyle = Math.random() < 0.06 ? "rgba(255,110,199,0.85)" : "rgba(0,255,204,0.5)";
     ctx.fillText(ch, i * 18, d.y * 16);
     if (d.y * 16 > c.height && Math.random() > 0.976) d.y = 0;
     d.y += d.s;
@@ -1717,6 +1736,10 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   els.propertiesSearch.addEventListener("input", renderProperties);
   els.errorScanBtn.addEventListener("click", () => refreshErrorReport(false));
   els.errorCopyBtn.addEventListener("click", copyErrorReport);
+  ["drawSel", "trafficSel", "crowdSel"].forEach((id) => {
+    const el = $(id);
+    if (el) { el.addEventListener("input", syncSliderLabels); el.addEventListener("change", syncSliderLabels); }
+  });
   $("savesPickBtn").addEventListener("click", async () => {
     try {
       const picked = await invoke("pick_saves_dir");

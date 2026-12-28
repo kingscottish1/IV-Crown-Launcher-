@@ -263,39 +263,24 @@
           </div>
           <div>
             <label class="label" for="drawSel">Draw distance</label>
-            <select id="drawSel">
-              <option value="">Core default</option>
-              <option value="150">150%</option>
-              <option value="125">125%</option>
-              <option value="100">100%</option>
-              <option value="75">75% — less stutter</option>
-              <option value="50">50% — potato</option>
-              <option value="25">25% — minimum</option>
-            </select>
+            <div class="slider-row">
+              <input type="range" id="drawSel" min="0" max="150" step="25" value="100" />
+              <span id="drawVal" class="slider-val">100%</span>
+            </div>
           </div>
           <div>
             <label class="label" for="trafficSel">Traffic density</label>
-            <select id="trafficSel">
-              <option value="">Core default</option>
-              <option value="150">150%</option>
-              <option value="100">100%</option>
-              <option value="75">75%</option>
-              <option value="50">50%</option>
-              <option value="25">25%</option>
-              <option value="10">10% — smooth driving</option>
-            </select>
+            <div class="slider-row">
+              <input type="range" id="trafficSel" min="0" max="150" step="5" value="100" />
+              <span id="trafficVal" class="slider-val">100%</span>
+            </div>
           </div>
           <div>
             <label class="label" for="crowdSel">Pedestrian density</label>
-            <select id="crowdSel">
-              <option value="">Core default</option>
-              <option value="150">150%</option>
-              <option value="100">100%</option>
-              <option value="75">75%</option>
-              <option value="50">50%</option>
-              <option value="25">25%</option>
-              <option value="10">10% — smooth crowds</option>
-            </select>
+            <div class="slider-row">
+              <input type="range" id="crowdSel" min="0" max="150" step="5" value="100" />
+              <span id="crowdVal" class="slider-val">100%</span>
+            </div>
           </div>
           <div>
             <label class="label" for="batchPoolSel">Frame batch pool (render speed)</label>
@@ -1139,7 +1124,7 @@
         <div id="modsStatus" class="hint">checking mods…</div>
         <div class="row" style="margin-top: 8px"><button id="modsOpenBtn" class="small">Open mods folder</button></div>
         <label class="check"><input id="patchModsToggle" type="checkbox" checked /> Rebrand mod menus (swap VODKA text to Crown inside .asi mods at launch — originals backed up)</label>
-        <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. Kerosene places (below) install into this folder.</div>
+        <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. kingscottish1 places (below) install into this folder.</div>
       </section>
 
       <section class="card" data-tab="saves">
@@ -1152,10 +1137,10 @@
       </section>
 
 <section class="card" data-tab="mods">
-        <span class="label">Homes, Businesses &amp; Places — Kerosene (things to do)</span>
+        <span class="label">Homes, Businesses &amp; Places — kingscottish1 menu (things to do)</span>
         <div id="placesStatus" class="hint">checking places pack…</div>
-        <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the Kerosene menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — Kerosene saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in Kerosene’s scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the Kerosene mod folder, with backup.</div>
-        <button id="placesInstallBtn" class="small">Install / refresh Crown Places in Kerosene</button>
+        <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the kingscottish1 menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — the menu saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the kingscottish1 mod folder, with backup.</div>
+        <button id="placesInstallBtn" class="small">Install / refresh Crown Places in kingscottish1 menu</button>
       </section>
       <section class="card" data-tab="mods">
         <span class="label">Crown Properties — businesses &amp; houses to buy</span>
