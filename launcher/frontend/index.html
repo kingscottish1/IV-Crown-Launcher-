@@ -1178,6 +1178,7 @@
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>
+        <span id="runTimer" class="hint"></span>
         <button id="quitBtn" title="Quit Crown completely (closing the window only hides it to the tray)">Quit</button>
         <button id="repairBtn">Repair runtimes</button>
         <select id="prepareModeSel" title="Shader preparation mode">
@@ -1186,6 +1187,8 @@
           <option value="fast">Prepare: Fast (quick)</option>
         </select>
         <button id="prepareBtn">Prepare shaders</button>
+        <div id="prepBarWrap" class="bar" style="display:none;flex-basis:100%"><div id="prepBarFill" class="bar-fill"></div></div>
+        <span id="prepBarText" class="hint" style="flex-basis:100%"></span>
         <button id="checkBtn">Check setup</button>
         <button id="configBtn">Paths</button>
         <span id="statusLine" class="hint"></span>

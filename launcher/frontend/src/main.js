@@ -147,6 +147,7 @@ const els = {
   logOut: $("logOut"), configOut: $("configOut"),
   everythingLogOut: $("everythingLogOut"),
   launchBtn: $("launchBtn"), stopBtn: $("stopBtn"), quitBtn: $("quitBtn"),
+  runTimer: $("runTimer"), prepBarWrap: $("prepBarWrap"), prepBarFill: $("prepBarFill"), prepBarText: $("prepBarText"),
 };
 
 const PRESET_HINTS = {
@@ -327,7 +328,10 @@ const HELP_TEXT = {
   subrenderWorkersSel: "Render recording threads: extra threads that record draw commands ahead of the game (core default scales with your CPU — 8 on 16-thread PCs). Change only if a scene stutters; more is not always better.",
   pipelineWorkersSel: "Pipeline compile workers: threads that compile shaders during Prepare and when new shaders appear in game (core: 1–24, default scales with CPU). More = faster prep, fewer compile hitches, more RAM while compiling.",
   patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
-  prepareBtn: "Prepare shaders: compiles all game shaders ahead of time so the game launches smooth. A live timer counts up on this button while it runs and reports the total time when done. Pick Full/Balanced/Fast with the prepare-mode dropdown on this card.",
+  prepareBtn: "Prepare shaders: compiles all game shaders ahead of time so the game launches smooth. A live timer counts up on this button while it runs and reports the total time when done, and the progress bar under the buttons fills live (from the core's own prepared/total counts in the log when it reports them, otherwise from shader-cache growth; it reaches the real percentage at the end). Pick Full/Balanced/Fast with the prepare-mode dropdown on this card.",
+  runTimer: "Game run timer: counts up from Launch while the game runs. When the game exits (or you press Stop) it switches to your last session length — handy when reporting a crash.",
+  prepBarWrap: "Shader preparation progress bar: fills from the core's prepared/total shader counts in the log when available, otherwise estimates from shader-cache growth between runs. Hits the real count when preparation finishes.",
+  "profile-stable": "Stable driving: anti-crash profile for fast travel — Title-default texture streaming speed, 2048 MB RAM floor for GPU copies, draw/traffic/crowd at 50%, texture detail 1 down, prep headroom dials up. Everything stays tweakable afterwards.",
   overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. Crown Matrix is our green-on-black custom spec; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -1217,6 +1221,99 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
 
   window.addEventListener("focus", () => { refreshCore(); refreshLog(); });
   let launchArmed = false;
+  let runTimerId = null;
+  let runStartedAt = 0;
+  let runChecking = false;
+  const stopRunTimer = () => {
+    if (!runTimerId) return;
+    clearInterval(runTimerId);
+    runTimerId = null;
+    els.runTimer.textContent = runStartedAt ? `Last run ${fmtElapsed(Date.now() - runStartedAt)}` : "";
+  };
+  const startRunTimer = () => {
+    stopRunTimer();
+    runStartedAt = Date.now();
+    els.runTimer.textContent = `Running ${fmtElapsed(0)}`;
+    runTimerId = setInterval(async () => {
+      els.runTimer.textContent = `Running ${fmtElapsed(Date.now() - runStartedAt)}`;
+      if (runChecking) return;
+      runChecking = true;
+      try {
+        if (!(await invoke("is_running"))) stopRunTimer();
+      } catch (e) { /* advisory */ } finally { runChecking = false; }
+    }, 1000);
+  };
+  let prepPollBusy = false;
+  let prepStartBytes = null;
+  let prepLastBytes = null;
+  const parsePreparedLine = () => {
+    const text = els.logOut.textContent || "";
+    const re = /prepared\s+(\d+)\s*\/\s*(\d+)\s+shaders/g;
+    let m, last = null;
+    while ((m = re.exec(text)) !== null) last = m;
+    return last ? { done: Number(last[1]), total: Number(last[2]) } : null;
+  };
+  const updatePrepBar = async () => {
+    if (prepPollBusy) return;
+    prepPollBusy = true;
+    try {
+      const caches = await invoke("cache_sizes");
+      const bytes = (caches || []).reduce((a, c) => a + (c.bytes || 0), 0);
+      prepLastBytes = bytes;
+      if (prepStartBytes === null) prepStartBytes = bytes;
+      const line = parsePreparedLine();
+      const fill = els.prepBarFill;
+      fill.classList.remove("indet");
+      if (line && line.total > 0 && line.done < line.total) {
+        const pct = Math.min(100, Math.round((line.done / line.total) * 100));
+        fill.style.width = pct + "%";
+        els.prepBarText.textContent = `Preparing shaders… ${line.done.toLocaleString("en-US")} / ${line.total.toLocaleString("en-US")} (${pct}%) · cache ${formatBytes(bytes)}`;
+      } else {
+        let prevBytes = 0;
+        try { prevBytes = Number(localStorage.getItem("crownShaderBytes") || 0); } catch (e) {}
+        const span = prevBytes - prepStartBytes;
+        if (prevBytes > 0 && span > 10485760 && bytes > prepStartBytes) {
+          const est = Math.min(97, Math.round(((bytes - prepStartBytes) / span) * 100));
+          fill.style.width = est + "%";
+          els.prepBarText.textContent = `Preparing shaders… ≈${est}% · cache ${formatBytes(bytes)}`;
+        } else {
+          fill.classList.add("indet");
+          fill.style.width = "";
+          els.prepBarText.textContent = `Preparing shaders… cache ${formatBytes(bytes)}`;
+        }
+      }
+    } catch (e) { /* advisory */ } finally { prepPollBusy = false; }
+  };
+  const finishPrepBar = async (doneOk) => {
+    const fill = els.prepBarFill;
+    fill.classList.remove("indet");
+    if (!doneOk) {
+      els.prepBarWrap.style.display = "none";
+      els.prepBarText.textContent = "";
+      fill.style.width = "0%";
+      prepStartBytes = null;
+      return;
+    }
+    try { await refreshLog(); } catch (e) { /* advisory */ }
+    const line = parsePreparedLine();
+    if (line && line.total > 0) {
+      const pct = Math.min(100, Math.round((line.done / line.total) * 100));
+      fill.style.width = pct + "%";
+      els.prepBarText.textContent = `Prepared ${line.done.toLocaleString("en-US")} / ${line.total.toLocaleString("en-US")} shaders`;
+      try { localStorage.setItem("crownShaderTotal", String(line.total)); } catch (e) {}
+      if (line.done >= line.total && prepLastBytes !== null) {
+        try { localStorage.setItem("crownShaderBytes", String(prepLastBytes)); } catch (e) {}
+      }
+    } else {
+      fill.style.width = "100%";
+      els.prepBarText.textContent = "Preparation finished";
+      if (prepLastBytes !== null) {
+        try { localStorage.setItem("crownShaderBytes", String(prepLastBytes)); } catch (e) {}
+      }
+    }
+    prepStartBytes = null;
+  };
+
   let prepTimer = null;
   let prepStartedAt = 0;
   const fmtElapsed = (ms) => {
@@ -1233,6 +1330,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     const btn = $("prepareBtn");
     btn.disabled = false;
     btn.textContent = "Prepare shaders";
+    finishPrepBar(done);
     if (done) {
       setStatus(`Shader preparation finished in ${fmtElapsed(Date.now() - prepStartedAt)} — ready to launch.`);
       refreshLog();
@@ -1245,11 +1343,17 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     prepStartedAt = Date.now();
     const btn = $("prepareBtn");
     btn.disabled = true;
+    els.prepBarWrap.style.display = "";
+    els.prepBarFill.classList.add("indet");
+    els.prepBarFill.style.width = "";
+    els.prepBarText.textContent = "Preparing shaders…";
+    prepStartBytes = null;
     let checks = 0;
     const tick = async () => {
       btn.textContent = `Preparing… ${fmtElapsed(Date.now() - prepStartedAt)}`;
       checks += 1;
       if (checks < 2) return;
+      if (checks % 3 === 0) updatePrepBar();
       try {
         if (!(await invoke("is_running"))) stopPrepTimer(true);
       } catch (e) { /* advisory */ }
@@ -1286,6 +1390,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       await save();
       setStatus(await invoke("launch", { settings: collect() }));
       startLogTimer();
+      startRunTimer();
     } catch (e) {
       setStatus("Launch failed: " + e);
     } finally {
@@ -1307,6 +1412,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   els.stopBtn.addEventListener("click", async () => {
     stopLogTimer();
     stopPrepTimer(false);
+    stopRunTimer();
     try { setStatus(await invoke("stop_app")); }
     catch (e) { setStatus("Stop failed: " + e); }
     refreshCore();
