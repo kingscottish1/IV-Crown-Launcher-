@@ -16,6 +16,7 @@
         <label class="check"><input id="rainToggle" type="checkbox" checked /> Matrix rain background (transparent window — untick for max FPS headroom)</label>
       </header>
     <nav class="tabs" id="mainTabs" aria-label="Crown sections">
+      <button type="button" class="tab-btn" data-maintab="home">Home</button>
       <button type="button" class="tab-btn" data-maintab="settings">Settings</button>
       <button type="button" class="tab-btn" data-maintab="saves">Saves</button>
       <button type="button" class="tab-btn" data-maintab="mods">Mods</button>
@@ -30,6 +31,26 @@
       <button type="button" class="tab-btn" data-subtab="launcher">Launcher</button>
     </nav>
       <div id="settingHelp" class="hint">Hover or tap any setting to see what it does — FPS/VRAM impact included.</div>
+
+      <section class="card" data-tab="home">
+        <div class="home-play-row">
+          <button id="homeLaunchBtn" type="button" class="primary big-play">▶ Play</button>
+          <div class="home-status">
+            <div id="homeGameLine" class="home-line">🎮 …</div>
+            <div id="homeProfileLine" class="home-line">Profile: …</div>
+            <div id="homeSummaryLine" class="hint">…</div>
+          </div>
+        </div>
+        <div class="label" style="margin-top:16px">Simple presets — one tap, then Play</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="simpleLowBtn" type="button" class="simple-preset-btn" data-simple="low">Low · max FPS</button>
+          <button id="simpleBalancedBtn" type="button" class="simple-preset-btn" data-simple="balanced">Balanced</button>
+          <button id="simpleStableBtn" type="button" class="simple-preset-btn" data-simple="stable">Stable 30 FPS</button>
+          <button id="simpleRescueBtn" type="button" class="simple-preset-btn" data-simple="rescue">🛟 Rescue</button>
+        </div>
+        <div id="simplePresetNote" class="hint">Low = strongest FPS boost, softest picture. Balanced = good looks + strong FPS. Stable 30 = locked smooth driving on 16 GB. Rescue = survival mix if you’re under ~15 FPS. Tap one and the note tells you exactly what it changes; changed dials flash pink and a before/after summary appears by the Launch buttons (lower on this page) with Undo.</div>
+        <div class="hint">Fine-grained dials live under <strong>Settings</strong>. Everything you pick here is editable there afterwards — editing marks the mix <strong>Custom</strong>.</div>
+      </section>
 
       <section class="card" data-tab="settings" data-sub="game">
         <div class="row between">
@@ -1171,6 +1192,7 @@
         <button id="stopBtn">Stop</button>
         <span id="runTimer" class="hint"></span>
         <button id="quitBtn" title="Quit Crown completely (closing the window only hides it to the tray)">Quit</button>
+        <button id="restoreDefaultsBtn" type="button" title="Reset every dial to Crown defaults (your game/core/saves paths are kept)">Restore defaults</button>
         <button id="repairBtn">Repair runtimes</button>
         <select id="prepareModeSel" title="Shader preparation mode">
           <option value="full">Prepare: Full (best anti-stutter)</option>
@@ -1184,6 +1206,32 @@
         <button id="configBtn">Paths</button>
         <span id="statusLine" class="hint"></span>
         <span id="launchSummary" class="hint summary-bar" style="flex-basis:100%"></span>
+        <div id="changeSummaryBar" class="change-bar" style="flex-basis:100%" hidden>
+          <span id="changeSummaryText"></span>
+          <button id="undoSettingsBtn" type="button" class="small">↩ Undo</button>
+          <button id="dismissChangeBtn" type="button" class="small">Dismiss</button>
+        </div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">At a glance</span>
+        <div class="tiles">
+          <div class="tile"><div class="tile-num" id="tileSetup">…</div><div class="tile-lab">Setup</div></div>
+          <div class="tile"><div class="tile-num" id="tileLog">…</div><div class="tile-lab">Errors · hitches in log</div></div>
+          <div class="tile"><div class="tile-num" id="tileNext">…</div><div class="tile-lab">Next launch setup</div></div>
+          <div class="tile"><div class="tile-num" id="tileRam">…</div><div class="tile-lab">Free RAM now</div></div>
+        </div>
+        <div class="hint">Big status first — the full technical log is below, expandable when you need it.</div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Performance check — prove a change helped</span>
+        <div class="row" style="margin-top:8px">
+          <button id="perfCheckBtn" type="button" class="small">▶ Start 60s check</button>
+          <span id="perfCheckLive" class="hint"></span>
+        </div>
+        <div class="hint">How: Launch → get to your usual test spot (same road/area every time) → Start check → play normally for 60 s. Crown records the core’s long-frame (hitch) lines during the window — count/min, average &amp; worst frame time. Change one thing, re-run the same spot, and compare below. Results stay on this PC.</div>
+        <div id="perfCheckList"></div>
       </section>
 
       <section class="card" data-tab="system">
@@ -1194,6 +1242,7 @@
             <button id="clearLogBtn" class="small" title="Empty crown-last-run.log">Clear</button>
             <button id="openLogBtn" class="small" title="Open the launcher folder (settings and log live there)">Folder</button>
             <button id="refreshLog" class="small">Refresh</button>
+            <button id="toggleLogBtn" class="small" title="Expand the log to full height">Expand log</button>
             <button id="everythingLogBtn" class="small" title="Copy one full report (system, setup, saves, caches, settings and logs) to paste to Crown in chat">Everything log</button>
           </span>
         </div>
@@ -1213,7 +1262,7 @@
         <div id="errorList" class="error-list"><div class="hint">Press “Scan for errors” — it also runs automatically on startup and when the game exits.</div></div>
         <div id="f10SyncNote" class="hint"></div>
         <textarea id="errorReportOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your error report appears here — copy it and paste it to Crown in chat."></textarea>
-        <div class="hint">Scans the Crown log and beside-core logs for every ERROR/WARN/crash line, plus setup problems (missing core/game/runtimes, low disk, low RAM). Hitch spikes are counted with the worst few shown, not spammed line by line.</div>
+        <div class="hint">Scans the Crown log and beside-core logs for every ERROR/WARN/crash line, plus setup problems (missing core/game/runtimes, low disk, low RAM). Hitch spikes are counted with the worst few shown, not spammed line by line. Each ⚠ problem includes the likely cause and a safe next step. New here? Safe order: 🛟 Rescue profile → Prepare shaders (Full) → Launch → Scan again.</div>
       </section>
 
       <details class="card" data-tab="system">

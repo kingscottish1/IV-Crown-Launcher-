@@ -429,6 +429,10 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 - **Launch summary bar:** next-launch preset · resolution · upscaler · frame generation · rough VRAM estimate range, plus what applies at launch vs live in F10 — updates on every change
 - **Safer profile flow:** inline confirmation by the name field (empty name focuses the field), delete asks twice with the profile name shown — plus a 20-second **Undo**
 - **Keyboard & small windows:** strong focus rings, Tab through everything, ←/→ switch tabs and ride sliders, Space toggles, single-column layout when narrow, reduced-motion respected
+- **Home screen:** first-run lands on a big **▶ Play** button with the selected game and profile in plain sight, plus one-tap simple presets
+- **Simple presets — Low · Balanced · Stable 30 FPS · Rescue:** plain names, each with a note saying exactly what it changes; applying any preset/profile shows a **before/after summary** (changed dials also flash pink) with **Undo**, and **Restore defaults** lives by the Launch buttons (your paths are kept)
+- **System at a glance:** big status tiles (setup ready?, errors/hitches in log, next-launch setup, free RAM) before the technical log, which expands on demand; every scanner ⚠ now prints the **likely cause + safe next step** (also inside Copy error report)
+- **Performance check:** guided 60-second test (launch → your usual spot → Start) that records the core’s long-frame times from the log — count/min, average & worst — saved on-PC with vs-previous deltas, so a change’s effect is provable instead of vibes
 - Closes to the **tray**; **F10** brings it back and can stop the game — near-zero background footprint
 
 ### Presets & quick profiles

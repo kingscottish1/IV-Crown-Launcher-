@@ -135,6 +135,20 @@ else
   bad "FG auto-fallback or frame-anatomy doctor missing"
 fi
 
+# 13. Home / simple presets / change summary / perf check markers
+if grep -q 'id="homeLaunchBtn"' "$INDEX" \
+   && grep -q "simple-preset-btn" "$INDEX" \
+   && grep -q 'id="changeSummaryBar"' "$INDEX" \
+   && grep -q 'id="perfCheckBtn"' "$INDEX" \
+   && grep -q 'id="tileSetup"' "$INDEX" \
+   && grep -q "updateHome" "$MAIN_JS" \
+   && grep -q "showChangeSummary" "$MAIN_JS" \
+   && grep -q "togglePerfCheck" "$MAIN_JS"; then
+  ok "home screen, simple presets, change summary, tiles and perf check wired"
+else
+  bad "home/simple/change/perf wiring missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

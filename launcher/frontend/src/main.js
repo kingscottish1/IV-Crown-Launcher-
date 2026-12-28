@@ -254,21 +254,23 @@ function profileStatus(msg, ok) {
   if (el) { el.textContent = msg; el.className = "hint " + (ok ? "ok-line" : "warn-line"); }
 }
 
-function updateProfileSummary() {
+function activeOriginText() {
   const base = presetShortLabel();
-  let active = base;
   if (settingsOrigin === "Custom") {
-    active = settingsOriginBase && settingsOriginBase !== "Custom"
+    return settingsOriginBase && settingsOriginBase !== "Custom"
       ? "Custom (edited from " + settingsOriginBase + ")" : "Custom";
-  } else if (settingsOrigin) {
-    active = settingsOrigin;
   }
+  return settingsOrigin || base;
+}
+
+function updateProfileSummary() {
   const res = els.resolution.value.trim() || "core default";
   const fps = els.frameRate.value.trim() ? els.frameRate.value.trim() + " FPS cap" : "no cap";
   $("profileSummary").textContent =
-    "Active: " + active + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off") +
+    "Active: " + activeOriginText() + " · " + res + " · " + fps + (els.pacing.checked ? " · pacing on" : " · pacing off") +
     (settingsOrigin === "Custom" ? " · pick a preset or quick profile to reset the mix" : "");
   updateLaunchSummary();
+  updateHome();
 }
 
 // Rough VRAM estimate for the summary bar — deliberately a wide range,
@@ -297,6 +299,217 @@ function updateLaunchSummary() {
   const fg = els.fgSel.value && els.fgSel.value !== "off" ? "FG " + els.fgSel.value : "FG off";
   el.textContent = "Next launch: " + presetShortLabel() + " · " + resText + " · " + up + " · " + fg +
     " — est. " + lo + "–" + hi + " GB VRAM (rough). Launch dials apply on launch; F10-live dials (densities, FG, gamma…) also tweak instantly in game with F10.";
+}
+
+// --- Home screen ---
+function updateHome() {
+  const gameLine = $("homeGameLine");
+  if (!gameLine) return;
+  const g = els.gamePath.value.trim();
+  gameLine.textContent = g ? "🎮 " + g.split(/[\\/]/).pop() : "🎮 No game set yet — Settings → Game → Browse…";
+  $("homeProfileLine").textContent = "Profile: " + activeOriginText();
+  const sum = $("launchSummary");
+  $("homeSummaryLine").textContent = sum ? sum.textContent : "";
+  const byOrigin = { "Max FPS": "low", "Balanced": "balanced", "Stable driving": "stable", "Rescue (low-FPS fix)": "rescue" };
+  const activeSimple = byOrigin[settingsOrigin] || "";
+  document.querySelectorAll(".simple-preset-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-simple") === activeSimple);
+  });
+}
+
+const SIMPLE_PRESETS = {
+  low: { profile: "maxfps", note: "Low — Potato 720p/30 console, FSR at ½ render scale, textures 2 levels down, draw/traffic/crowd 50%, mods off, RT off. Softest picture, highest FPS." },
+  balanced: { profile: "balanced", note: "Balanced — RTX 3060 low-VRAM 1080p/60 Series S, DLSS, full textures, frame generation 2× (FSR auto on RTX 30-series). Good looks, strong headroom." },
+  stable: { profile: "stable", note: "Stable 30 FPS — Low-RAM 1080p capped at 30, DLSS, textures 1 level down, draw/traffic/crowd 50%, 2048 MB RAM floor. Locked smooth driving on a single 16 GB stick." },
+  rescue: { profile: "rescue", note: "Rescue — survival mix for ~12 FPS: Low-RAM 1080p/30 base, DLSS render 2/3, FSR FG 2×, textures 2 down, densities 35%, mods off, RAM floor. Raise dials back one at a time once stable." },
+};
+
+function applySimplePreset(key) {
+  const sp = SIMPLE_PRESETS[key];
+  if (!sp) return;
+  const note = $("simplePresetNote");
+  if (note) note.textContent = sp.note;
+  applyQuickProfile(sp.profile);
+}
+
+// --- Before/after summary + Undo ---
+let preChangeSnapshot = null;
+const SETTINGS_LABELS = {
+  preset: "Console preset", resolution: "Resolution", frame_rate: "FPS cap",
+  upscaler: "Upscaler", frame_generation: "Frame generation", frame_generator: "FG generator",
+  texture_detail: "Texture detail", texture_sharpness: "Texture sharpness", render_scale: "Render scale",
+  draw_scale: "Draw distance", traffic_density: "Traffic density", crowd_density: "Crowd density",
+  no_mods: "Mods", sharpening: "Sharpening", aniso: "Anisotropy", ray_reconstruction: "Ray Reconstruction",
+  host_ram_floor_mb: "RAM floor", frame_batch_pool: "Frame batch pool", subrender_workers: "Subrender workers",
+  stream_speed: "Texture streaming speed", adaptive_mips: "Adaptive texture limits", rt_mode: "RT mode",
+  depth_of_field: "Depth of field", frame_pacing: "Frame pacing", high_priority: "Game priority",
+  overlay_theme: "F9/F10 colors",
+};
+const PRESET_VALUE_NAMES = {
+  potato: "Potato PC", "low-ram": "Low RAM", "3060-low-vram": "RTX 3060 Low VRAM",
+  "series-s": "Series S", "series-x": "Series X", smooth: "Smooth", ultra: "Ultra",
+  ps5pro: "PS5 Pro look", custom: "Custom",
+};
+function fmtSettingValue(key, v) {
+  if (v === "" || v === undefined || v === null) return "(default)";
+  if (v === true) return "on";
+  if (v === false) return "off";
+  if (key === "preset") return PRESET_VALUE_NAMES[v] || String(v);
+  return String(v);
+}
+function diffSettings(before, after) {
+  const parts = [];
+  for (const k of Object.keys(after)) {
+    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
+      const label = SETTINGS_LABELS[k] || k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+      parts.push(label + ": " + fmtSettingValue(k, before[k]) + " → " + fmtSettingValue(k, after[k]));
+    }
+  }
+  return parts;
+}
+function showChangeSummary(title, before, after) {
+  const bar = $("changeSummaryBar");
+  if (!bar) return;
+  const diffs = diffSettings(before, after);
+  preChangeSnapshot = before;
+  $("changeSummaryText").textContent = diffs.length
+    ? title + " changed " + diffs.length + " setting(s): " + diffs.slice(0, 8).join(" · ") +
+      (diffs.length > 8 ? " · +" + (diffs.length - 8) + " more (pink flashes show them)" : "")
+    : title + ": no effective changes.";
+  bar.hidden = false;
+  $("undoSettingsBtn").hidden = !diffs.length;
+}
+
+// --- Plain-English problem explanations (scanner) ---
+const PROBLEM_EXPLAIN = [
+  ["commit limit was only", "Likely the Windows pagefile is still small (custom size not Set, or no restart yet). Safe next step: Virtual Memory → Custom 16384/32768 on C: → Set → restart Windows, then relaunch."],
+  ["commit headroom was only", "The game ran out of commit headroom while streaming. Safe next step: bigger C: pagefile (16/32 GB) plus a Windows restart."],
+  ["ram free", "Background apps (browser!) are eating the single RAM stick. Safe next step: close heavy apps, then Launch with the Rescue profile."],
+  ["produced 0.0 ms", "That frame-generation tech can't run on this GPU. Safe next step: pick FSR generators — or tap Rescue, it sets FSR FG for you."],
+  ["hitch lines", "Long-frame spikes (mostly shader/streaming stalls). Safe next step: Prepare shaders (Full) once, keep ~20 GB free on C:, avoid alt-tabbing on first drives."],
+  ["not found beside the launcher", "The core exe is missing next to Crown. Safe next step: put crown.exe (or vodka.exe) in the same folder as crown-launcher.exe."],
+  ["game folder not set", "Crown doesn't know where the game is. Safe next step: Settings → Game → Browse… or Find my game."],
+  ["runtime folders missing", "GPU runtime DLL folders beside the core are gone. Safe next step: the Repair runtimes button (downloads official files)."],
+  ["free on the core drive", "Streaming needs fast free space. Safe next step: free up space on that drive (aim 20 GB+)."],
+  ["free on the system drive", "Windows needs room for the pagefile on C:. Safe next step: free ~20 GB on C:."],
+];
+function explainProblem(p) {
+  const low = String(p).toLowerCase();
+  for (const [needle, tip] of PROBLEM_EXPLAIN) {
+    if (low.includes(needle)) return tip;
+  }
+  return "Safe next step: try the Rescue profile, then Scan again — or copy the report and ask in chat.";
+}
+
+// --- System "at a glance" tiles ---
+let lastSetupStatus = null;
+async function updateSysTiles() {
+  const tSetup = $("tileSetup");
+  if (!tSetup) return;
+  const s = lastSetupStatus;
+  const ready = s && s.core_found && s.game_path && !(s.missing_runtime || []).length;
+  tSetup.textContent = !s ? "…" : ready ? "✓ Ready" : "⚠ Setup";
+  tSetup.style.color = s && !ready ? "var(--warn)" : "";
+  const r = lastErrorReport;
+  $("tileLog").textContent = r ? (r.errors.length + " err · " + (r.hitch_count || 0) + " hitch") : "—";
+  $("tileNext").textContent = presetShortLabel();
+  try {
+    const ram = await invoke("ram_info");
+    if (ram && ram.total_mb > 0) $("tileRam").textContent = formatBytes(ram.free_mb * 1048576) + " free";
+  } catch (e) { /* advisory */ }
+}
+
+// --- 60-second performance check ---
+const PERF_CHECKS_KEY = "crown.perfChecks";
+let perfCheckState = null;
+function loadPerfChecks() {
+  try { return JSON.parse(localStorage.getItem(PERF_CHECKS_KEY) || "[]"); } catch (e) { return []; }
+}
+function renderPerfChecks() {
+  const listEl = $("perfCheckList");
+  if (!listEl) return;
+  const checks = loadPerfChecks();
+  listEl.innerHTML = "";
+  const fmt = (c) => {
+    const dt = c.avgDt ? " · avg frame " + c.avgDt + " ms · worst " + c.worstDt + " ms" : " · no long frames (smooth ✓)";
+    return c.when + " · " + c.label + " · " + c.secs + "s · " + c.hitches + " long frames (" + c.perMin + "/min)" + dt;
+  };
+  const reversed = checks.slice().reverse();
+  reversed.forEach((c, idx) => {
+    const d = document.createElement("div");
+    d.className = "perf-row";
+    let text = fmt(c);
+    const prev = reversed[idx + 1];
+    if (prev) {
+      const dPer = prev.perMin ? Math.round(((c.perMin - prev.perMin) / prev.perMin) * 100) : 0;
+      text += " · vs previous: long frames/min " + (dPer > 0 ? "+" : "") + dPer + "%" +
+        (c.avgDt && prev.avgDt ? " · avg frame " + (c.avgDt - prev.avgDt).toFixed(0) + " ms" : "");
+    }
+    d.textContent = text;
+    listEl.appendChild(d);
+  });
+}
+async function togglePerfCheck() {
+  const btn = $("perfCheckBtn");
+  const live = $("perfCheckLive");
+  if (perfCheckState) { finishPerfCheck(); return; }
+  let running = false;
+  try { running = await invoke("is_running"); } catch (e) { /* advisory */ }
+  if (!running) {
+    if (live) live.textContent = "Launch the game first (Play), get to your test spot, then Start check.";
+    return;
+  }
+  const label = [presetShortLabel(), els.resolution.value.trim() || "default res", els.upscalerSel.value || "default upscaler", els.fgSel.value ? "FG " + els.fgSel.value + "/" + (els.fgGenSel.value || "auto") : "FG off"].join(" · ");
+  perfCheckState = { startedAt: Date.now(), seen: new Set(), dts: [], label, timer: null };
+  btn.textContent = "⏹ Stop check";
+  if (live) live.textContent = "Recording… play your usual route for 60 s.";
+  const tick = async () => {
+    if (!perfCheckState) return;
+    try {
+      const raw = await invoke("read_log", { lines: 3000 });
+      const text = String(raw).replace(/\x1b\[[0-9;]*m/g, "");
+      for (const line of text.split("\n")) {
+        if (!line.includes("hitch:")) continue;
+        const ts = line.slice(0, 24);
+        if (perfCheckState.seen.has(ts)) continue;
+        perfCheckState.seen.add(ts);
+        const m = line.match(/dt_ms=([\d.]+)/);
+        if (m) perfCheckState.dts.push(parseFloat(m[1]));
+      }
+      const secs = Math.round((Date.now() - perfCheckState.startedAt) / 1000);
+      if (live) live.textContent = "Recording… " + secs + "s · " + perfCheckState.dts.length + " long frames so far";
+      if (secs >= 60) finishPerfCheck();
+    } catch (e) { /* advisory */ }
+  };
+  perfCheckState.timer = setInterval(tick, 2000);
+  tick();
+}
+function finishPerfCheck() {
+  const st = perfCheckState;
+  if (!st) return;
+  clearInterval(st.timer);
+  perfCheckState = null;
+  const btn = $("perfCheckBtn");
+  if (btn) btn.textContent = "▶ Start 60s check";
+  const secs = Math.max(1, Math.round((Date.now() - st.startedAt) / 1000));
+  const dts = st.dts;
+  const avg = dts.length ? dts.reduce((a, b) => a + b, 0) / dts.length : null;
+  const rec = {
+    when: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    label: st.label, secs,
+    hitches: dts.length,
+    perMin: +(dts.length / secs * 60).toFixed(1),
+    avgDt: avg ? +avg.toFixed(1) : null,
+    worstDt: dts.length ? +Math.max(...dts).toFixed(1) : null,
+  };
+  const checks = loadPerfChecks();
+  checks.push(rec);
+  try { localStorage.setItem(PERF_CHECKS_KEY, JSON.stringify(checks.slice(-6))); } catch (e) {}
+  renderPerfChecks();
+  const live = $("perfCheckLive");
+  if (live) live.textContent = "Check saved: " + rec.hitches + " long frames in " + secs + "s (" + rec.perMin + "/min)" +
+    (rec.avgDt ? " · avg " + rec.avgDt + " ms · worst " + rec.worstDt + " ms" : " · no long frames — smooth ✓") +
+    ". Change one thing, re-run the same spot, compare below.";
 }
 
 const HELP_TEXT = {
@@ -414,6 +627,15 @@ const HELP_TEXT = {
   batchPoolSel: "Frame batch pool: how many frame command batches the core keeps ready (3–32; core default expands to 12). Bigger = frames submitted sooner, smoother and faster rendering, for ~40 KB of RAM per slot. 24–32 is the sweet spot.",
   subrenderWorkersSel: "Render recording threads: extra threads that record draw commands ahead of the game (core default scales with your CPU — 8 on 16-thread PCs). Change only if a scene stutters; more is not always better.",
   pipelineWorkersSel: "Pipeline compile workers: threads that compile shaders during Prepare and when new shaders appear in game (core: 1–24, default scales with CPU). More = faster prep, fewer compile hitches, more RAM while compiling.",
+  homeLaunchBtn: "Play: launches the game with exactly what Home shows (same Launch button as the actions bar — the low-RAM safety double-click still applies).",
+  simpleLowBtn: "Low preset: Potato 720p/30, FSR + ½ render, textures 2 down, densities 50%, mods off. Maximum FPS, softest picture.",
+  simpleBalancedBtn: "Balanced preset: 1080p/60 low-VRAM Series S, DLSS, full textures, FG 2x (FSR auto on RTX 30-series). Good looks, strong FPS.",
+  simpleStableBtn: "Stable 30 FPS preset: Low-RAM 1080p capped at 30, DLSS, textures 1 down, densities 50%, RAM floor. Smooth fast driving on 16 GB single-stick.",
+  simpleRescueBtn: "Rescue preset: survival mix for ~12 FPS — Low-RAM base, DLSS 2/3 render, FSR FG, textures 2 down, mods off. Raise dials back one at a time once stable.",
+  restoreDefaultsBtn: "Restore Crown defaults on every dial (your game path, core override and saves folder are kept). Shows exactly what changed, with Undo.",
+  undoSettingsBtn: "Undo the last preset/profile change and put your previous settings back.",
+  toggleLogBtn: "Expand the log to full height (or collapse it back). Same log — just more visible lines.",
+  perfCheckBtn: "60-second performance check: Launch first, park at your usual test spot, then Start and play normally for 60 s. Crown records long-frame (hitch) times from the core log; re-run after a change to compare honestly. Results stay on this PC.",
   rescueProfileBtn: "Low-FPS rescue profile: Low-RAM preset (1080p/30 base) + DLSS render 2/3, FSR frame generation 2x (works on RTX 3060 — DLSS FG does not), textures 2 levels down, draw 50% / traffic+crowd 35%, mods OFF (the biggest single-stick RAM saver), 2048 MB RAM floor, batch pool 32 / subrender 8, RT off. Changed dials flash pink; everything stays tweakable afterwards, including turning mods back on.",
   "profile-rescue": "Rescue (low-FPS fix): the single-stick survival mix — Low-RAM 1080p/30 base, DLSS at 2/3 render scale, FSR frame generation 2x, textures 2 down, densities down, mods off, 2048 MB RAM floor. Apply, Launch, then raise dials back one at a time if headroom allows.",
   patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
@@ -519,6 +741,7 @@ function refreshConsoleButtons() {
 
 function applyPresetSelection(keepFields) {
   const before = snapshotControls();
+  const beforeSettings = collect();
   const hint = PRESET_HINTS[els.preset.value];
   if (hint && !keepFields) {
     els.resolution.value = hint.resolution;
@@ -530,6 +753,7 @@ function applyPresetSelection(keepFields) {
   markOrigin(presetShortLabel());
   updateProfileSummary();
   refreshConsoleButtons();
+  showChangeSummary("Preset applied", beforeSettings, collect());
 }
 
 const QUICK_PROFILES = {
@@ -572,6 +796,7 @@ function applyQuickProfile(key) {
   const p = QUICK_PROFILES[key];
   if (!p) return;
   const before = snapshotControls();
+  const beforeSettings = collect();
   els.preset.value = p.preset;
   const hint = PRESET_HINTS[p.preset];
   if (hint) { els.resolution.value = hint.resolution; els.frameRate.value = hint.frameRate; }
@@ -611,6 +836,7 @@ function applyQuickProfile(key) {
   updateProfileSummary();
   save();
   setStatus("Profile applied: " + pretty + " — changed dials flash pink; tweak anything and it becomes Custom.");
+  showChangeSummary("Preset applied", beforeSettings, collect());
 }
 
 
@@ -999,6 +1225,8 @@ async function refreshSetup() {
       lines.push("✓ Runtime folders present");
     }
     $("setupList").textContent = lines.join("\n");
+    lastSetupStatus = s;
+    updateSysTiles();
   } catch (e) {
     $("setupList").textContent = "status check failed: " + e;
   }
@@ -1089,14 +1317,17 @@ function initTabs(initialGamePath) {
   const subBar = $("subTabs");
   let main = "settings";
   let sub = initialGamePath ? "graphics" : "game";
+  let hadSavedTab = false;
   try {
     const saved = localStorage.getItem("crown.tab");
     if (saved) {
+      hadSavedTab = true;
       const parts = saved.split("/");
       if (parts[0]) main = parts[0];
       if (parts[1]) sub = parts[1];
     }
   } catch (e) {}
+  if (!hadSavedTab) main = "home";
   function applyTabs() {
     mainBtns.forEach((b) => b.classList.toggle("active", b.dataset.maintab === main));
     subBtns.forEach((b) => b.classList.toggle("active", b.dataset.subtab === sub));
@@ -1106,6 +1337,8 @@ function initTabs(initialGamePath) {
       const show = tabs.includes(main) && (main !== "settings" || !card.dataset.sub || card.dataset.sub === sub);
       card.hidden = !show;
     });
+    if (main === "home") updateHome();
+    if (main === "system") updateSysTiles();
     try { localStorage.setItem("crown.tab", main + "/" + sub); } catch (e) {}
   }
   mainBtns.forEach((b) => b.addEventListener("click", () => { main = b.dataset.maintab; applyTabs(); }));
@@ -1271,7 +1504,7 @@ function renderErrorReport(report) {
     d.textContent = text;
     box.appendChild(d);
   };
-  for (const p of probs) addLine("problem-line", "⚠ " + p);
+  for (const p of probs) { addLine("problem-line", "⚠ " + p); addLine("explain-line", "→ " + explainProblem(p)); }
   for (const e of errs) addLine("err-line", e);
   if (hitches > 0) addLine("warn-line", `⚠ ${hitches} frame hitch(es) (prep spikes) in log`);
   for (const h of (report.hitch_samples || [])) addLine("warn-line", h);
@@ -1279,6 +1512,7 @@ function renderErrorReport(report) {
   if (!probs.length && !errs.length && !warns.length && !hitches) {
     addLine("ok-line", "✓ No errors or warnings found in the logs.");
   }
+  updateSysTiles();
 }
 async function refreshErrorReport(auto) {
   try {
@@ -1300,7 +1534,7 @@ async function copyErrorReport() {
     const parts = [];
     parts.push("CROWN ERROR REPORT");
     parts.push("== Setup problems ==");
-    parts.push((report.problems || []).length ? report.problems.join("\n") : "(none)");
+    parts.push((report.problems || []).length ? report.problems.map((p) => p + "\n   -> " + explainProblem(p)).join("\n") : "(none)");
     parts.push(`== Errors (${(report.errors || []).length}) ==`);
     parts.push((report.errors || []).length ? report.errors.join("\n") : "(none)");
     parts.push(`== Warnings (${(report.warnings || []).length}) + ${report.hitch_count || 0} frame hitches ==`);
@@ -1790,6 +2024,47 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     });
   });
 
+  $("homeLaunchBtn").addEventListener("click", () => els.launchBtn.click());
+  document.querySelectorAll(".simple-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applySimplePreset(btn.getAttribute("data-simple")));
+  });
+  $("undoSettingsBtn").addEventListener("click", async () => {
+    if (!preChangeSnapshot) return;
+    const snap = snapshotControls();
+    apply(preChangeSnapshot);
+    flashChangedControls(snap);
+    markOrigin("Custom");
+    await save();
+    updateProfileSummary();
+    $("changeSummaryBar").hidden = true;
+    preChangeSnapshot = null;
+    setStatus("Undone — your previous settings are back.");
+  });
+  $("dismissChangeBtn").addEventListener("click", () => {
+    $("changeSummaryBar").hidden = true;
+    preChangeSnapshot = null;
+  });
+  $("restoreDefaultsBtn").addEventListener("click", async () => {
+    const before = collect();
+    const snap = snapshotControls();
+    apply({
+      game_path: before.game_path, core_override: before.core_override, saves_data_dir: before.saves_data_dir,
+      frame_pacing: true, matrix_rain: true, patch_mod_branding: true, preset: "3060-low-vram", overlay_theme: "kingscottish",
+    });
+    flashChangedControls(snap);
+    markOrigin("Custom");
+    await save();
+    updateProfileSummary();
+    showChangeSummary("Restore defaults", before, collect());
+    setStatus("Crown defaults restored — your game/core/saves paths were kept.");
+  });
+  $("toggleLogBtn").addEventListener("click", () => {
+    const full = els.logOut.classList.toggle("log-full");
+    $("toggleLogBtn").textContent = full ? "Collapse log" : "Expand log";
+  });
+  $("perfCheckBtn").addEventListener("click", togglePerfCheck);
+  renderPerfChecks();
+
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));
   });
@@ -1824,6 +2099,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     if (!name) return;
     const before = snapshotControls();
     try {
+      const beforeSettings = collect();
       apply(await invoke("load_profile", { name }));
       applyPresetHint();
       flashChangedControls(before);
@@ -1832,6 +2108,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       await save();
       refreshCore();
       profileStatus("Loaded saved profile ‘" + name + "’ — changed dials flash pink; editing any dial marks it Custom.", true);
+      showChangeSummary("Saved profile ‘" + name + "’ loaded", beforeSettings, collect());
     } catch (e) { profileStatus("Load failed: " + e, false); }
   });
 
