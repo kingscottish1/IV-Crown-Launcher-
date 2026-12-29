@@ -149,6 +149,20 @@ else
   bad "home/simple/change/perf wiring missing"
 fi
 
+# 14. Health check / SSD / mod testing / recovery markers
+if grep -q "game_drive_media" "$MAIN_RS" \
+   && grep -q "fn list_mods" "$MAIN_RS" \
+   && grep -q 'id="healthCheckBtn"' "$INDEX" \
+   && grep -q 'id="modTestList"' "$INDEX" \
+   && grep -q 'id="crashSummary"' "$INDEX" \
+   && grep -q "launchWithoutModsTest" "$MAIN_JS" \
+   && grep -q "applyLoadingMode" "$MAIN_JS" \
+   && grep -q "crown.lastCrashReport" "$MAIN_JS"; then
+  ok "health check, SSD warning, mod testing and recovery wired"
+else
+  bad "health/SSD/mod-test/recovery marker missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

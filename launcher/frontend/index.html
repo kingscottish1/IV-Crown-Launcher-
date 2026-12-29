@@ -41,15 +41,36 @@
             <div id="homeSummaryLine" class="hint">…</div>
           </div>
         </div>
-        <div class="label" style="margin-top:16px">Simple presets — one tap, then Play</div>
+        <div class="label" style="margin-top:16px">⚡ FPS / visuals — how it looks & runs (one tap, then Play)</div>
         <div class="row" style="flex-wrap:wrap">
-          <button id="simpleLowBtn" type="button" class="simple-preset-btn" data-simple="low">Low · max FPS</button>
+          <button id="simpleLowBtn" type="button" class="simple-preset-btn" data-simple="low">Low · FPS-first</button>
           <button id="simpleBalancedBtn" type="button" class="simple-preset-btn" data-simple="balanced">Balanced</button>
+          <button id="simpleQualityBtn" type="button" class="simple-preset-btn" data-simple="quality">Quality visuals</button>
+        </div>
+        <div class="label" style="margin-top:14px">💾 Fast loading — storage, memory & asset streaming (separate from visuals)</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="loadingDefaultBtn" type="button" class="loading-mode-btn" data-loading="default">Title default</button>
+          <button id="loadingFastBtn" type="button" class="loading-mode-btn" data-loading="fast">Fast streaming</button>
+          <button id="loadingPreloadedBtn" type="button" class="loading-mode-btn" data-loading="preloaded">Preloaded (uses RAM)</button>
+        </div>
+        <div class="label" style="margin-top:14px">🛟 Troubleshooting</div>
+        <div class="row" style="flex-wrap:wrap">
           <button id="simpleStableBtn" type="button" class="simple-preset-btn" data-simple="stable">Stable 30 FPS</button>
           <button id="simpleRescueBtn" type="button" class="simple-preset-btn" data-simple="rescue">🛟 Rescue</button>
         </div>
-        <div id="simplePresetNote" class="hint">Low = strongest FPS boost, softest picture. Balanced = good looks + strong FPS. Stable 30 = locked smooth driving on 16 GB. Rescue = survival mix if you’re under ~15 FPS. Tap one and the note tells you exactly what it changes; changed dials flash pink and a before/after summary appears by the Launch buttons (lower on this page) with Undo.</div>
+        <div id="simplePresetNote" class="hint">FPS presets trade resolution & effects for speed. Loading presets only touch streaming/memory dials — pick one from each group. Problems at speed? Stable 30 FPS explains every dial it sets, start to finish. Changed dials flash pink and a before/after summary appears by the Launch buttons with Undo.</div>
         <div class="hint">Fine-grained dials live under <strong>Settings</strong>. Everything you pick here is editable there afterwards — editing marks the mix <strong>Custom</strong>.</div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="game">
+        <span class="label">Pre-launch health check</span>
+        <div id="healthCheckList" class="hint">Checks disk space, game files, SSD vs hard drive, enabled mods, free RAM and whether the game is already running — before you launch.</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="healthCheckBtn" type="button" class="small">Run check</button>
+          <button id="healthRepairBtn" type="button" class="small" hidden>Repair runtimes</button>
+          <button id="healthNoModsBtn" type="button" class="small">Launch without mods (test)</button>
+        </div>
+        <div class="hint">Repair only re-fetches the official runtime DLL folders beside the core (hash-verified) — it never moves or deletes your game files.</div>
       </section>
 
       <section class="card" data-tab="settings" data-sub="game">
@@ -1154,6 +1175,16 @@
         <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. kingscottish places (below) install into this folder.</div>
       </section>
 
+      <section class="card" data-tab="mods">
+        <span class="label">Mod testing — find the bad one safely</span>
+        <div id="modTestList" class="hint">Loading mod list…</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="launchNoModsBtn" type="button" class="small">Launch without mods (test)</button>
+          <button id="refreshModsBtn" type="button" class="small">Refresh list</button>
+        </div>
+        <div class="hint">Workflow: Test-launch without mods — if the crash stops, re-enable mods one at a time here (newest first, badged “recent”), test-launching after each. Disabling only renames the .asi to .asi.disabled — nothing is deleted, and the toggle switches it back on.</div>
+      </section>
+
       <section class="card" data-tab="saves">
         <div class="row between"><span class="label" style="margin: 0">Saves — your VODKA saves carry over</span><button id="savesRefreshBtn" class="small">Refresh</button></div>
         <div id="savesStatus" class="hint">checking saves…</div>
@@ -1249,6 +1280,12 @@
         <pre id="logOut" class="log">(no log yet — launch once)</pre>
         <pre id="configOut" class="log" hidden></pre>
         <textarea id="everythingLogOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your everything log appears here — copy it and paste it to Crown in chat."></textarea>
+      </section>
+
+      <section class="card" data-tab="system" id="crashCard" hidden>
+        <span class="label">Last crash / problem summary</span>
+        <div id="crashSummary" class="hint"></div>
+        <div class="row" style="margin-top:6px"><button id="crashExpandBtn" type="button" class="small">Expand full log</button></div>
       </section>
 
       <section class="card" data-tab="system">

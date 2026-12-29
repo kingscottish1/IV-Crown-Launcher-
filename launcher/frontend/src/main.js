@@ -310,7 +310,7 @@ function updateHome() {
   $("homeProfileLine").textContent = "Profile: " + activeOriginText();
   const sum = $("launchSummary");
   $("homeSummaryLine").textContent = sum ? sum.textContent : "";
-  const byOrigin = { "Max FPS": "low", "Balanced": "balanced", "Stable driving": "stable", "Rescue (low-FPS fix)": "rescue" };
+  const byOrigin = { "Max FPS": "low", "Balanced": "balanced", "Quality": "quality", "Stable driving": "stable", "Rescue (low-FPS fix)": "rescue" };
   const activeSimple = byOrigin[settingsOrigin] || "";
   document.querySelectorAll(".simple-preset-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-simple") === activeSimple);
@@ -320,7 +320,8 @@ function updateHome() {
 const SIMPLE_PRESETS = {
   low: { profile: "maxfps", note: "Low — Potato 720p/30 console, FSR at ½ render scale, textures 2 levels down, draw/traffic/crowd 50%, mods off, RT off. Softest picture, highest FPS." },
   balanced: { profile: "balanced", note: "Balanced — RTX 3060 low-VRAM 1080p/60 Series S, DLSS, full textures, frame generation 2× (FSR auto on RTX 30-series). Good looks, strong headroom." },
-  stable: { profile: "stable", note: "Stable 30 FPS — Low-RAM 1080p capped at 30, DLSS, textures 1 level down, draw/traffic/crowd 50%, 2048 MB RAM floor. Locked smooth driving on a single 16 GB stick." },
+  quality: { profile: "quality", note: "Quality visuals — Ultra console profile, DLSS + FG 2× (FSR auto on RTX 30-series), full textures, Ray Reconstruction + full reflections. Best looks; heaviest — expect lower FPS on a 3060." },
+  stable: { profile: "stable", note: "Stable 30 FPS (fast-driving troubleshooting) — starts conservative, every dial has a job: 1080p/30 cap steadies streaming load; DLSS renders cheaper; textures 1 level down cuts nearest-texture VRAM ~75%; draw/traffic/crowd 50% halves spawn load; batch pool 24 + subrender 8 smooth prep; 2048 MB RAM floor stops copy thrash on one stick; title-default stream speed avoids pressure spikes. No unofficial tweaks — raise ONE dial at a time and re-run the performance check." },
   rescue: { profile: "rescue", note: "Rescue — survival mix for ~12 FPS: Low-RAM 1080p/30 base, DLSS render 2/3, FSR FG 2×, textures 2 down, densities 35%, mods off, RAM floor. Raise dials back one at a time once stable." },
 };
 
@@ -332,8 +333,153 @@ function applySimplePreset(key) {
   applyQuickProfile(sp.profile);
 }
 
+// --- Fast-loading modes (storage/memory/streaming only; visuals untouched) ---
+const LOADING_MODES = {
+  default: {
+    note: "Loading: Title default — every streaming/memory dial back to the core’s own defaults. Safest baseline; change one dial at a time from here.",
+    fields: { streamSel: "", adaptiveToggle: false, keptMipsSel: "", ramFloorSel: "", driverCacheWarmToggle: false, filledLevelsToggle: false, cullFirstToggle: false, keepDrawnToggle: false, keepWorldToggle: false, quadPrewarmToggle: false, lazyToggle: false, keepPipelinesSel: "", gpuTimingToggle: false },
+  },
+  fast: {
+    note: "Fast loading: Soft texture-stream speed (upgrades sooner when memory allows), adaptive mips on, 1024 MB kept mips, 2048 MB RAM floor for GPU copies. Visuals unchanged — this only speeds asset arrival. On a single 16 GB stick, watch the RAM tile in System.",
+    fields: { streamSel: "soft", adaptiveToggle: true, keptMipsSel: "1024", ramFloorSel: "2048" },
+  },
+  preloaded: {
+    note: "Preloaded: load-everything combo — streaming limit off, adaptive mips, 2048 MB kept mips, driver-cache warm, all preload switches on. First launch is slow (run Prepare shaders Full first!) and it holds a lot of RAM — risky on 16 GB. The game itself must live on an SSD for this to pay off.",
+    fields: { prepareModeSel: "full", lazyToggle: false, keepPipelinesSel: "all", streamSel: "off", adaptiveToggle: true, keptMipsSel: "2048", driverCacheWarmToggle: true, filledLevelsToggle: true, cullFirstToggle: true, keepDrawnToggle: true, keepWorldToggle: true, quadPrewarmToggle: true, gpuTimingToggle: false },
+  },
+};
+
+function applyLoadingMode(key) {
+  const mode = LOADING_MODES[key];
+  if (!mode) return;
+  const note = $("simplePresetNote");
+  if (note) note.textContent = mode.note;
+  const before = snapshotControls();
+  const beforeSettings = collect();
+  for (const [id, val] of Object.entries(mode.fields)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = !!val; else el.value = val;
+  }
+  syncSliderLabels();
+  flashChangedControls(before);
+  markCustom();
+  save();
+  updateProfileSummary();
+  showChangeSummary("Loading mode", beforeSettings, collect());
+  document.querySelectorAll(".loading-mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-loading") === key);
+  });
+}
+
+// --- Pre-launch health check ---
+async function runHealthCheck() {
+  const list = $("healthCheckList");
+  if (!list) return;
+  list.textContent = "Checking…";
+  const lines = [];
+  let s = null;
+  try { s = await invoke("setup_status", { coreOverride: els.coreOverride.value.trim() }); } catch (e) {}
+  let ram = null;
+  try { ram = await invoke("ram_info"); } catch (e) {}
+  const fmtGb = (v) => (v && v > 0 ? v.toFixed(1) + " GB" : "?");
+  if (s) {
+    lastSetupStatus = s;
+    updateSysTiles();
+    lines.push((s.core_found ? "✓ Core: present beside the launcher" : "✗ Core: not found — place crown.exe (or vodka.exe) beside crown-launcher.exe"));
+    lines.push(s.game_path ? "✓ Game files: found (" + s.game_path + ")" : "⚠ Game not set/found — Settings → Game → Browse… or Find my game");
+    if (s.game_drive_media === "HDD") {
+      lines.push("⚠ Storage: the game is on a hard drive (HDD). Fast driving and texture streaming suffer badly on spinning disks — moving the game folder to an SSD is usually the single biggest loading fix. Crown will never move your files for you.");
+    } else if (s.game_drive_media) {
+      lines.push("✓ Storage: game drive is " + s.game_drive_media + " — good for streaming.");
+    }
+    lines.push("💾 Disk space: core drive " + fmtGb(s.core_free_gb) + " free · C: " + fmtGb(s.system_free_gb) + " free" +
+      (s.system_free_gb > 0 && s.system_free_gb < 20 ? " — ⚠ keep ~20 GB free on C: for the pagefile" : ""));
+    lines.push((s.missing_runtime && s.missing_runtime.length)
+      ? "⚠ Runtime folders missing beside the core: " + s.missing_runtime.join(", ") + " — use Repair runtimes below"
+      : "✓ Runtime folders beside the core: present");
+    lines.push(s.game_running
+      ? "⚠ The game is ALREADY RUNNING (its process was found) — close it before launching again, or saves/settings will fight."
+      : "✓ Game process: not running");
+    try {
+      const mods = await invoke("list_mods");
+      const on = mods.filter((m) => m.enabled).length;
+      lines.push("🧩 Mods: " + mods.length + " .asi file(s) in the mods folder, " + on + " enabled" +
+        (els.noMods.checked ? " — but “No mods” is ON, so the core skips them this launch" : ""));
+    } catch (e) {}
+    if (ram && ram.total_mb > 0) {
+      lines.push("🧠 RAM: " + formatBytes(ram.free_mb * 1048576) + " free of " + formatBytes(ram.total_mb * 1048576) +
+        (ram.free_mb < 4096 ? " — ⚠ close heavy apps before launching" : ""));
+    }
+    $("healthRepairBtn").hidden = !(s.missing_runtime && s.missing_runtime.length);
+  } else {
+    lines.push("Health check could not read the setup — try Refresh in Settings → Game.");
+  }
+  list.textContent = lines.join("\n");
+}
+
+// --- Mod testing ---
+async function launchWithoutModsTest() {
+  if (!els.noMods.checked) {
+    const before = collect();
+    els.noMods.checked = true;
+    markCustom();
+    await save();
+    updateProfileSummary();
+    showChangeSummary("Mod test (mods OFF)", before, collect());
+    setStatus("Mods are OFF for this test launch. If the crash stops, re-enable one mod at a time in the Mods tab to find the culprit.");
+  }
+  els.launchBtn.click();
+}
+
+async function refreshModList() {
+  const list = $("modTestList");
+  if (!list) return;
+  let mods = [];
+  try { mods = await invoke("list_mods"); } catch (e) { list.textContent = "Could not list mods: " + e; return; }
+  list.innerHTML = "";
+  if (!mods.length) { list.textContent = "No .asi mods found in the mods folder beside the core."; return; }
+  for (const m of mods) {
+    const row = document.createElement("div");
+    row.className = "mod-row";
+    const left = document.createElement("span");
+    left.className = "mod-name";
+    left.textContent = m.name.replace(/\.disabled$/, "") + " (" + m.size_mb.toFixed(1) + " MB)";
+    if (m.recent) {
+      const b = document.createElement("span");
+      b.className = "badge-recent";
+      b.textContent = "recent";
+      left.appendChild(b);
+    }
+    if (!m.enabled) {
+      const b = document.createElement("span");
+      b.className = "badge-off";
+      b.textContent = "disabled";
+      left.appendChild(b);
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "small";
+    btn.textContent = m.enabled ? "Disable" : "Enable";
+    btn.addEventListener("click", async () => {
+      try {
+        const msg = await invoke("set_mod_enabled", { name: m.name, enabled: !m.enabled });
+        setStatus(msg + (m.enabled ? " — test-launch to see if the crash stops." : " — back on."));
+        await refreshModList();
+      } catch (e) { setStatus("Mod toggle failed: " + e); }
+    });
+    row.appendChild(left);
+    row.appendChild(btn);
+    list.appendChild(row);
+  }
+}
+
 // --- Before/after summary + Undo ---
 let preChangeSnapshot = null;
+try {
+  const savedPrev = localStorage.getItem("crown.prevSettings");
+  if (savedPrev) preChangeSnapshot = JSON.parse(savedPrev);
+} catch (e) {}
 const SETTINGS_LABELS = {
   preset: "Console preset", resolution: "Resolution", frame_rate: "FPS cap",
   upscaler: "Upscaler", frame_generation: "Frame generation", frame_generator: "FG generator",
@@ -372,6 +518,7 @@ function showChangeSummary(title, before, after) {
   if (!bar) return;
   const diffs = diffSettings(before, after);
   preChangeSnapshot = before;
+  try { localStorage.setItem("crown.prevSettings", JSON.stringify(before)); } catch (e) {}
   $("changeSummaryText").textContent = diffs.length
     ? title + " changed " + diffs.length + " setting(s): " + diffs.slice(0, 8).join(" · ") +
       (diffs.length > 8 ? " · +" + (diffs.length - 8) + " more (pink flashes show them)" : "")
@@ -432,7 +579,8 @@ function renderPerfChecks() {
   listEl.innerHTML = "";
   const fmt = (c) => {
     const dt = c.avgDt ? " · avg frame " + c.avgDt + " ms · worst " + c.worstDt + " ms" : " · no long frames (smooth ✓)";
-    return c.when + " · " + c.label + " · " + c.secs + "s · " + c.hitches + " long frames (" + c.perMin + "/min)" + dt;
+    const mem = (c.vramGb ? " · VRAM ~" + c.vramGb + " GB" : "") + (c.ramFreeMinGb ? " · RAM free min " + c.ramFreeMinGb + " GB" : "") + (c.crashLines ? " · ⚠ " + c.crashLines + " crash line(s)" : "");
+    return c.when + " · " + c.label + " · " + c.secs + "s · " + c.hitches + " long frames (" + c.perMin + "/min)" + dt + mem;
   };
   const reversed = checks.slice().reverse();
   reversed.forEach((c, idx) => {
@@ -460,7 +608,7 @@ async function togglePerfCheck() {
     return;
   }
   const label = [presetShortLabel(), els.resolution.value.trim() || "default res", els.upscalerSel.value || "default upscaler", els.fgSel.value ? "FG " + els.fgSel.value + "/" + (els.fgGenSel.value || "auto") : "FG off"].join(" · ");
-  perfCheckState = { startedAt: Date.now(), seen: new Set(), dts: [], label, timer: null };
+  perfCheckState = { startedAt: Date.now(), seen: new Set(), seenCrash: new Set(), dts: [], vrams: [], ramFrees: [], crashLines: 0, label, timer: null };
   btn.textContent = "⏹ Stop check";
   if (live) live.textContent = "Recording… play your usual route for 60 s.";
   const tick = async () => {
@@ -469,6 +617,12 @@ async function togglePerfCheck() {
       const raw = await invoke("read_log", { lines: 3000 });
       const text = String(raw).replace(/\x1b\[[0-9;]*m/g, "");
       for (const line of text.split("\n")) {
+        const lowLine = line.toLowerCase();
+        if (lowLine.includes("panic") || lowLine.includes("fatal") || lowLine.includes("access violation")) {
+          const cts = line.slice(0, 24);
+          if (!perfCheckState.seenCrash.has(cts)) { perfCheckState.seenCrash.add(cts); perfCheckState.crashLines++; }
+          continue;
+        }
         if (!line.includes("hitch:")) continue;
         const ts = line.slice(0, 24);
         if (perfCheckState.seen.has(ts)) continue;
@@ -476,6 +630,8 @@ async function togglePerfCheck() {
         const m = line.match(/dt_ms=([\d.]+)/);
         if (m) perfCheckState.dts.push(parseFloat(m[1]));
       }
+      try { const v = await invoke("running_vram"); if (typeof v === "number" && v > 0) perfCheckState.vrams.push(v); } catch (e) {}
+      try { const r = await invoke("ram_info"); if (r && r.free_mb > 0) perfCheckState.ramFrees.push(r.free_mb); } catch (e) {}
       const secs = Math.round((Date.now() - perfCheckState.startedAt) / 1000);
       if (live) live.textContent = "Recording… " + secs + "s · " + perfCheckState.dts.length + " long frames so far";
       if (secs >= 60) finishPerfCheck();
@@ -501,6 +657,9 @@ function finishPerfCheck() {
     perMin: +(dts.length / secs * 60).toFixed(1),
     avgDt: avg ? +avg.toFixed(1) : null,
     worstDt: dts.length ? +Math.max(...dts).toFixed(1) : null,
+    vramGb: st.vrams && st.vrams.length ? +(st.vrams.reduce((a, b) => a + b, 0) / st.vrams.length / 1024).toFixed(1) : null,
+    ramFreeMinGb: st.ramFrees && st.ramFrees.length ? +(Math.min(...st.ramFrees) / 1024).toFixed(1) : null,
+    crashLines: st.crashLines || 0,
   };
   const checks = loadPerfChecks();
   checks.push(rec);
@@ -509,6 +668,7 @@ function finishPerfCheck() {
   const live = $("perfCheckLive");
   if (live) live.textContent = "Check saved: " + rec.hitches + " long frames in " + secs + "s (" + rec.perMin + "/min)" +
     (rec.avgDt ? " · avg " + rec.avgDt + " ms · worst " + rec.worstDt + " ms" : " · no long frames — smooth ✓") +
+    (rec.crashLines ? " ⚠ " + rec.crashLines + " crash line(s) during the check — see the crash summary in System." : "") +
     ". Change one thing, re-run the same spot, compare below.";
 }
 
@@ -636,13 +796,23 @@ const HELP_TEXT = {
   undoSettingsBtn: "Undo the last preset/profile change and put your previous settings back.",
   toggleLogBtn: "Expand the log to full height (or collapse it back). Same log — just more visible lines.",
   perfCheckBtn: "60-second performance check: Launch first, park at your usual test spot, then Start and play normally for 60 s. Crown records long-frame (hitch) times from the core log; re-run after a change to compare honestly. Results stay on this PC.",
+  simpleQualityBtn: "Quality visuals preset: Ultra profile + DLSS + FG 2x (FSR auto on RTX 30-series) + full textures + Ray Reconstruction. Best looks, heaviest.",
+  loadingDefaultBtn: "Fast-loading axis, Title default: every streaming/memory dial back to core defaults. Safest baseline — visuals untouched.",
+  loadingFastBtn: "Fast-loading axis, Fast streaming: Soft texture-stream speed, adaptive mips, 1024 MB kept mips, 2048 MB RAM floor. Visuals untouched; watch RAM on a single stick.",
+  loadingPreloadedBtn: "Fast-loading axis, Preloaded: the load-everything combo (streaming limit off, 2048 MB kept mips, all preload switches). Slow first launch, heavy RAM — SSD recommended.",
+  healthCheckBtn: "Pre-launch health check: disk space, game files, SSD vs hard drive, enabled mods, free RAM and whether the game is already running. Read-only.",
+  healthRepairBtn: "Repair runtimes: re-downloads the official GPU runtime folders beside the core (hash-verified). Only shown when folders are missing.",
+  healthNoModsBtn: "Crash test: launches with mods OFF (saved). If the crash stops, re-enable mods one at a time in the Mods tab.",
+  launchNoModsBtn: "Crash test: launches with mods OFF. If the crash stops, re-enable mods one at a time below to find the culprit.",
+  refreshModsBtn: "Re-list the .asi mods in the mods folder (newest first; 'recent' = modified in the last 30 days).",
+  crashExpandBtn: "Scroll to the full log and expand it. The summary above is the short version; this is everything.",
   rescueProfileBtn: "Low-FPS rescue profile: Low-RAM preset (1080p/30 base) + DLSS render 2/3, FSR frame generation 2x (works on RTX 3060 — DLSS FG does not), textures 2 levels down, draw 50% / traffic+crowd 35%, mods OFF (the biggest single-stick RAM saver), 2048 MB RAM floor, batch pool 32 / subrender 8, RT off. Changed dials flash pink; everything stays tweakable afterwards, including turning mods back on.",
   "profile-rescue": "Rescue (low-FPS fix): the single-stick survival mix — Low-RAM 1080p/30 base, DLSS at 2/3 render scale, FSR frame generation 2x, textures 2 down, densities down, mods off, 2048 MB RAM floor. Apply, Launch, then raise dials back one at a time if headroom allows.",
   patchModsToggle: "Rebrand mod menus: at launch Crown swaps VODKA words to Crown inside .asi mod files in the mods folder (same-length byte swaps; the original is kept as .asi.crown-backup beside it — rename the backup back over the .asi to undo). Unticked = mods untouched.",
   prepareBtn: "Prepare shaders: compiles all game shaders ahead of time so the game launches smooth. A live timer counts up on this button while it runs and reports the total time when done, and the progress bar under the buttons fills live (from the core's own prepared/total counts in the log when it reports them, otherwise from shader-cache growth; it reaches the real percentage at the end). Pick Full/Balanced/Fast with the prepare-mode dropdown on this card.",
   runTimer: "Game run timer: counts up from Launch while the game runs. When the game exits (or you press Stop) it switches to your last session length — handy when reporting a crash.",
   prepBarWrap: "Shader preparation progress bar: fills from the core's prepared/total shader counts in the log when available, otherwise estimates from shader-cache growth between runs. Hits the real count when preparation finishes.",
-  "profile-stable": "Stable driving: anti-crash profile for fast travel — Title-default texture streaming speed, 2048 MB RAM floor for GPU copies, draw/traffic/crowd at 50%, texture detail 1 down, prep headroom dials up. Everything stays tweakable afterwards.",
+  "profile-stable": "Stable 30 FPS (fast-driving troubleshooting): starts conservative with verified dials only — 30 FPS cap steadies streaming, DLSS renders cheaper, textures 1 down cuts nearest-texture VRAM ~75%, draw/traffic/crowd 50% halves spawn load, batch 24/subrender 8 smooth prep, 2048 MB RAM floor stops copy thrash, title-default stream speed avoids pressure spikes. Raise ONE dial at a time and re-run the performance check.",
   overlayThemeSel: "Colors of the in-game F10 settings menu and F9 performance overlay, sent to the core at launch. kingscottish (ours) is the Vice-sunset spec — pink #FF2E88 to violet #8B3DFF to cyan #00E5FF, matching this launcher and the kingscottish mod menu; Ember is the core default look. Layout and content stay exactly the core's — only colors change. Crown also swaps the VODKA words to Crown in its patched crown.exe copy (created on launch; stock vodka.exe untouched), so F9/F10 read Crown too.",
   rainToggle: "Matrix rain background on the transparent window. Pure looks, tiny CPU cost (throttled, pauses while hidden). Untick if you want every last frame for the game — the UI then goes plain dark.",
   directional_shadow_qualitySel: "Sun shadow quality (settings.ini directional_shadow_quality): game quality level Low/Medium/High/Ultra, same table the old launcher exposes. Untouched keeps your current value. Higher costs GPU/VRAM, especially Ultra everywhere.",
@@ -1214,6 +1384,7 @@ async function refreshSetup() {
     if (ramLine) lines.push(ramLine);
     if (s.game_path) {
       lines.push("✓ Game: " + s.game_path);
+      if (s.game_drive_media === "HDD") lines.push("⚠ Storage: the game is on a hard drive — moving it to an SSD usually fixes fast-driving texture pop-in and long loads. (Crown never moves files.)");
     } else if (s.game_candidates && s.game_candidates.length) {
       lines.push("⚠ Game: not set — " + s.game_candidates.length + " candidate(s) found (Find my game)");
     } else {
@@ -1513,6 +1684,18 @@ function renderErrorReport(report) {
     addLine("ok-line", "✓ No errors or warnings found in the logs.");
   }
   updateSysTiles();
+  const crashCard = $("crashCard");
+  if (crashCard) {
+    const hasCrash = errs.length > 0 || hitches > 0;
+    crashCard.hidden = !hasCrash;
+    if (hasCrash) {
+      const first = errs[0] || (report.hitch_samples && report.hitch_samples[0]) || "";
+      $("crashSummary").textContent =
+        "Last scan: " + errs.length + " error(s), " + hitches + " hitch(es)." + (first ? "\nFirst problem: " + first.slice(0, 180) : "") +
+        "\nSafe next steps: 🛟 Rescue profile → Prepare shaders (Full) → Launch without mods (Mods tab) → Scan again. Full log below — Expand shows everything. This summary is kept after restarts until the next scan.";
+    }
+  }
+  try { localStorage.setItem("crown.lastCrashReport", JSON.stringify(report)); } catch (e) {}
 }
 async function refreshErrorReport(auto) {
   try {
@@ -2038,11 +2221,13 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     updateProfileSummary();
     $("changeSummaryBar").hidden = true;
     preChangeSnapshot = null;
+    try { localStorage.removeItem("crown.prevSettings"); } catch (e) {}
     setStatus("Undone — your previous settings are back.");
   });
   $("dismissChangeBtn").addEventListener("click", () => {
     $("changeSummaryBar").hidden = true;
     preChangeSnapshot = null;
+    try { localStorage.removeItem("crown.prevSettings"); } catch (e) {}
   });
   $("restoreDefaultsBtn").addEventListener("click", async () => {
     const before = collect();
@@ -2064,6 +2249,37 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   });
   $("perfCheckBtn").addEventListener("click", togglePerfCheck);
   renderPerfChecks();
+
+  document.querySelectorAll(".loading-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyLoadingMode(btn.getAttribute("data-loading")));
+  });
+  $("healthCheckBtn").addEventListener("click", runHealthCheck);
+  $("healthRepairBtn").addEventListener("click", async () => {
+    try {
+      setStatus(await invoke("repair_runtimes"));
+      await runHealthCheck();
+    } catch (e) { setStatus("Repair failed: " + e); }
+  });
+  $("healthNoModsBtn").addEventListener("click", launchWithoutModsTest);
+  $("launchNoModsBtn").addEventListener("click", launchWithoutModsTest);
+  $("refreshModsBtn").addEventListener("click", refreshModList);
+  refreshModList();
+  $("crashExpandBtn").addEventListener("click", () => {
+    els.logOut.classList.add("log-full");
+    const t = $("toggleLogBtn");
+    if (t) t.textContent = "Collapse log";
+    els.logOut.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  // Recovery across restarts: last crash report + pre-change snapshot.
+  try {
+    const savedCrash = localStorage.getItem("crown.lastCrashReport");
+    if (savedCrash) renderErrorReport(JSON.parse(savedCrash));
+  } catch (e) {}
+  if (preChangeSnapshot) {
+    $("changeSummaryText").textContent = "Recovered: your settings from before the last preset/profile change are saved — Undo puts them back.";
+    $("changeSummaryBar").hidden = false;
+    $("undoSettingsBtn").hidden = false;
+  }
 
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));

@@ -1963,6 +1963,56 @@ struct SetupStatus {
     game_path: String,
     game_candidates: Vec<String>,
     missing_runtime: Vec<String>,
+    game_drive_media: String,
+    core_free_gb: f64,
+    system_free_gb: f64,
+    game_running: bool,
+}
+
+/// Physical media type ("SSD"/"HDD"/…) for a path's drive, via
+/// PowerShell Get-Disk. Empty when unknown. Read-only; never moves files.
+fn drive_media_type(path: &Path) -> String {
+    let Some(letter) = path
+        .to_string_lossy()
+        .chars()
+        .find(|c| c.is_ascii_alphabetic())
+    else {
+        return String::new();
+    };
+    let script = format!(
+        "$p = Get-Partition -DriveLetter '{letter}' -ErrorAction SilentlyContinue; if ($p) {{ (Get-Disk -Number $p.DiskNumber).MediaType }}"
+    );
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-Command", &script]);
+    hide_console(&mut cmd);
+    cmd.output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn exe_running(name: &str) -> bool {
+    if name.trim().is_empty() {
+        return false;
+    }
+    let mut cmd = Command::new("tasklist");
+    cmd.args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"]);
+    hide_console(&mut cmd);
+    match cmd.output() {
+        Ok(out) => {
+            String::from_utf8_lossy(&out.stdout)
+                .to_lowercase()
+                .contains(&name.to_lowercase())
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn exe_running(_name: &str) -> bool {
+    false
 }
 
 #[tauri::command]
@@ -2014,6 +2064,26 @@ fn setup_status(core_override: String) -> SetupStatus {
         (String::new(), find_game_candidates())
     };
 
+    let game_drive_media = if game_path.is_empty() {
+        String::new()
+    } else {
+        drive_media_type(Path::new(&game_path))
+    };
+    let game_running = if game_path.is_empty() {
+        false
+    } else {
+        let exe = Path::new(&game_path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        exe_running(&exe)
+    };
+    let core_free_gb = free_disk_gb(&core_dir).unwrap_or(-1.0);
+    let system_free_gb = std::env::var("SystemDrive")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .and_then(|drive| free_disk_gb(Path::new(&format!("{}\\", drive.trim()))))
+        .unwrap_or(-1.0);
     SetupStatus {
         core_found,
         core_path,
@@ -2021,6 +2091,10 @@ fn setup_status(core_override: String) -> SetupStatus {
         game_path,
         game_candidates,
         missing_runtime,
+        game_drive_media,
+        core_free_gb,
+        system_free_gb,
+        game_running,
     }
 }
 
@@ -3792,6 +3866,102 @@ struct FgStatus {
 }
 
 /// Frame-generation prerequisites beside the core (runtime folders).
+#[derive(Serialize)]
+struct ModEntry {
+    name: String,
+    enabled: bool,
+    recent: bool,
+    size_mb: f64,
+}
+
+/// .asi mod files in the mods folder beside the core, newest first.
+/// Disabled mods carry a ".disabled" suffix (renamed, never deleted).
+#[tauri::command]
+fn list_mods() -> Vec<ModEntry> {
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let dir = core_dir.join("mods");
+    let now = std::time::SystemTime::now();
+    let mut rows: Vec<(std::time::SystemTime, ModEntry)> = Vec::new();
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let low = name.to_lowercase();
+            let enabled = if low.ends_with(".asi") {
+                true
+            } else if low.ends_with(".asi.disabled") {
+                false
+            } else {
+                continue;
+            };
+            let meta = entry.metadata().ok();
+            let modified = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            let recent = now
+                .duration_since(modified)
+                .map(|d| d.as_secs() < 30 * 24 * 3600)
+                .unwrap_or(false);
+            let size_mb = meta.map(|m| m.len() as f64 / 1048576.0).unwrap_or(0.0);
+            rows.push((
+                modified,
+                ModEntry {
+                    name,
+                    enabled,
+                    recent,
+                    size_mb,
+                },
+            ));
+        }
+    }
+    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Enable/disable one .asi mod by renaming it (".disabled" suffix).
+/// Reversible, deletes nothing. Only ever touches the mods folder.
+#[tauri::command]
+fn set_mod_enabled(name: String, enabled: bool) -> Result<String, String> {
+    let file = Path::new(&name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let low = file.to_lowercase();
+    if !(low.ends_with(".asi") || low.ends_with(".asi.disabled")) {
+        return Err(format!("Not a mod file: {file}"));
+    }
+    let core_dir = find_core("")
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(exe_dir);
+    let dir = core_dir.join("mods");
+    let target = if enabled {
+        if low.ends_with(".disabled") {
+            file[..file.len() - ".disabled".len()].to_string()
+        } else {
+            file.clone()
+        }
+    } else if low.ends_with(".disabled") {
+        file.clone()
+    } else {
+        format!("{file}.disabled")
+    };
+    if !target.to_lowercase().ends_with(".asi") {
+        return Err(format!("Refusing unexpected mod name: {target}"));
+    }
+    let src = dir.join(&file);
+    let dst = dir.join(&target);
+    if src == dst {
+        return Ok(format!("{} '{target}' (already in that state)", if enabled { "Enabled" } else { "Disabled" }));
+    }
+    fs::rename(&src, &dst).map_err(|e| format!("mod toggle failed: {e}"))?;
+    Ok(format!(
+        "{} '{target}'",
+        if enabled { "Enabled" } else { "Disabled" }
+    ))
+}
+
 #[tauri::command]
 fn fg_status() -> FgStatus {
     let core_dir = find_core("")
@@ -3947,7 +4117,9 @@ fn main() {
             property_buy,
             property_sell,
             error_report,
-            f10_sync
+            f10_sync,
+            list_mods,
+            set_mod_enabled
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Crown launcher");
