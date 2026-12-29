@@ -9,7 +9,7 @@ Crown is a high-performance standalone Windows x64 fork of `larp`, an Xbox Serie
 
 **This repository contains no original game files, game code, game assets, saves, or caches.** Supply your own copy of the Xbox Series title. The project is independent of the game's developer and publisher. The layer uses replacement HLSL written by hand or adapted from the layer's own shader translation output. See [shader-replace/README.md](shader-replace/README.md). The runtime DLLs under `dlss/`, `fsr/`, `xess/`, `mfg/`, `streamline/` and `D3D12/` are redistributed publisher SDKs; refresh or repair them with `scripts/get-runtimes.ps1`, which verifies each file's SHA-256 hash and Authenticode signature before installing it.
 
-> **Rebrand note — legacy names kept on purpose.** The precompiled binaries still ship as `vodka.exe` / `vodka-launcher.exe` because the launcher hardcodes `vodka.exe` as the core it starts, and the binaries still read `LARP_*` environment variables and the `%LOCALAPPDATA%\larp\` data directory. Renaming the files without a recompiled launcher would break launching, so for now: product name **Crown**, binary filenames unchanged. Crown's own scripts already accept `crown.exe` first with `vodka.exe` as fallback, so a recompiled Crown core can drop in later. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and stay. Release asset names (`vodka-win64.zip`, `VODKA-Setup.exe`, …) likewise keep their legacy spelling until the Crown release pipeline is restored — see [docs/DEVELOPING.md](docs/DEVELOPING.md).
+> **Rebrand note — legacy names kept on purpose.** The precompiled binaries still ship as `vodka.exe` / `vodka-launcher.exe` because the launcher hardcodes `vodka.exe` as the core it starts, and the binaries still read `LARP_*` environment variables and the `%LOCALAPPDATA%\larp\` data directory. Renaming the files without a recompiled launcher would break launching, so for now: product name **Crown**, binary filenames unchanged. Crown's own scripts already accept `crown.exe` first with `vodka.exe` as fallback, so a recompiled Crown core can drop in later. "Vice" names (ViceHook, ViceConsole, Vice City) are intentional and stay. Release asset names (`vodka-win64.zip`, `VODKA-Setup.exe`, …) likewise keep their legacy spelling until the Crown release pipeline is restored — see docs/DEVELOPING.md.
 
 ## Community & support
 
@@ -21,7 +21,7 @@ Crown is a high-performance standalone Windows x64 fork of `larp`, an Xbox Serie
 - **Minimum GPU** is **NVIDIA RTX** or **AMD Radeon RX 6000+ (RDNA 2+)**, with **8 GB or more of VRAM** on either family. NVIDIA RTX is the tested Windows configuration. GPUs without mesh shaders may show missing objects.
 - ⚠️ AMD Radeon support is experimental (RDNA 2 or newer). Even high-end GPUs may crash, show missing textures or fail to start. Start with FSR and frame generation off.
 - Selected Radeon RX 7000 cards enable the car glass shader by default. RX 6000, RX 9000 and unrecognized Radeon devices skip it because some drivers hang or crash during compilation. Car windows may appear dark or flicker when it is skipped. Set `LARP_AMD_GLASS_PREPASS=0` before starting the launcher to disable the shader on other Radeon cards.
-- Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2. For experimental Linux support, see the [Linux guide](linux/README.md).
+- Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2. For experimental Linux support, see the Linux guide.
 - A Direct3D 12 GPU and driver with enhanced barriers, Shader Model 6.6, Resource Binding Tier 3 for direct descriptor indexing, and support for 32-lane waves. Hardware ray tracing requires DXR. The benchmark below used an RTX 3070 and the Series S preset. Other GPUs, drivers, and the Series X preset may behave differently. [Direct3D 12 descriptor indexing requirements](https://microsoft.github.io/DirectX-Specs/d3d/HLSL_SM_6_6_DynamicResources.html#device-capability).
 - On Windows, Microsoft Direct3D 12 Agility SDK 1.620.2 beside the executable. The downloader also offers DLSS, FidelityFX, Streamline, and SDL3 for the features you use.
 
@@ -94,7 +94,7 @@ If the picture starts dim, change **Picture brightness** under **F10 → Display
 
 ### Linux launcher
 
-Windows and Linux use the same Tauri launcher. On Linux, install GTK 3 and WebKitGTK 4.1, extract `vodka-linux-x86_64.tar.gz` on a Linux filesystem and run `./vodka-launcher` inside the extracted `vodka` directory. In **System**, choose Proton with umu or an initialized Wine prefix for the Windows runtime, then select **Check setup**. Linux support is experimental. See the [Linux guide](linux/README.md) for dependencies, manual updates and command-line helpers.
+Windows and Linux use the same Tauri launcher. On Linux, install GTK 3 and WebKitGTK 4.1, extract `vodka-linux-x86_64.tar.gz` on a Linux filesystem and run `./vodka-launcher` inside the extracted `vodka` directory. In **System**, choose Proton with umu or an initialized Wine prefix for the Windows runtime, then select **Check setup**. Linux support is experimental. See the Linux guide for dependencies, manual updates and command-line helpers.
 
 ### Command line
 
@@ -354,7 +354,7 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 ## Building Crown
 
-> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts, but the Rust source tree and the upstream build/release scripts (`scripts/check.ps1`, `scripts/build-release.ps1`, `scripts/tests/build-release.ps1`, `linux/build.sh`, `linux/build-native.sh`, `linux/package.py`, `rust-toolchain.toml`, `.github/workflows/linux.yml`) were **not** carried over when the original VODKA project was abandoned. Restoring them is tracked in [docs/DEVELOPING.md](docs/DEVELOPING.md) — please ignore older instructions (including in parts of the Linux guide) that reference them.
+> **Status:** this continuation checkout ships the precompiled Windows binaries, the publisher runtimes and the Linux wrapper scripts. On 2026-12-27 the published Vodka Continued source was ported in (core app `apps/larp`, six shared crates, build/evidence scripts, Linux build scripts, guides — GPL-3.0-or-later, see CHANGELOG); seven internal crates and Vodka Continued's launcher source are not published anywhere, so a from-source core build is not possible yet. Remaining restore work is tracked in docs/DEVELOPING.md.
 
 Until the build pipeline is restored, you can still:
 
@@ -376,7 +376,7 @@ Until the build pipeline is restored, you can still:
 
 ## License and credits
 
-Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6). Crown continues the upstream VODKA work under the same GPL-3.0-or-later terms; see [docs/DEVELOPING.md](docs/DEVELOPING.md) for the current source/build status of this checkout.
+Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6). Crown continues the upstream VODKA work under the same GPL-3.0-or-later terms; see docs/DEVELOPING.md for the current source/build status of this checkout.
 
 - **VIctory**, by Marvisak and contributors, provides the original Xbox Series compatibility layer. [VIctory](https://github.com/Marvisak/VIctory).
 - **XCL**, by ivall and contributors, served as a reference for title behavior. The resulting fixes were written in VIctory's code. [XCL](https://github.com/ivall/xcl).
@@ -406,3 +406,105 @@ Crown is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 - **GIMZZY** (`GimzzyLarpSrcV3.0.0`, GPL-3.0-or-later) provided the audio crackling fix suite (MMCSS `"Pro Audio"` + `THREAD_PRIORITY_TIME_CRITICAL`, x86_64 MXCSR FTZ+DAZ denormal flushing, 60 ms XMA decoded-ahead lead buffer, pooled XMA/Opus buffers, non-blocking refill, 50 ms dry-hold), RAM/VRAM leak & settle-hitch cures (`drivercache` NVIDIA DXCache working-set trimmer, `sweepfree`, `cardwait`, placed-view shape ring & descriptor normalization), GPU overlap/RT improvements (`sendprep`, `placeline`, `LARP_RT_FAST_TRACE`), and `larp-shader` passes (`meshexact`, `interphigh`, `f16native`).
 - **DropItLikeItsHot** (DILIH, `RicerBoy/DropItLikeItsHot`, GPL-3.0-or-later) provided `LARP_FILLED_LEVELS` (`#764`) and `DILIH_CULL_FIRST` (`cullwatch`), ported as `cullfirst` (`LARP_CULL_FIRST`) to wait for depth-pyramid and culling pipelines.
 - **MiniXS** (`Androtim/MiniXS`, GPL-3.0-or-later) and **Boxon** (`CaullenOmdahl/Boxon`, GPL-3.0-or-later) provided the `descriptor::remake` / `with_host_or_pending` fixes (`#469`/`#471`) and 64-way address-striped `watch.rs` + 4 KiB dirty tracking + 2 MiB `cold_skip` + hybrid `frame.rs` spin-sleep + dynamic MMCSS `"Games"` worker boost (`MiniXS #482`).
+
+---
+
+## Crown launcher — all added features (by kingscottish1)
+
+> Everything below is the **Crown desktop launcher** (`launcher/`, built by `build-crown.bat`) and its bundled content, added on top of the Crown core described above. Built low-footprint first — RTX 3060 + a single 16 GB stick — with every dial in your hands.
+
+### Download & build — one ZIP, double-click
+
+- Fresh ZIP → unzip → double-click **`build-crown.bat`**. It auto-downloads anything missing from official sources only (Rust via rustup, Node.js LTS, WebView2, Visual Studio C++ Build Tools + Windows SDK), then builds `crown-launcher.exe` beside the repo. No manual installs, no git commands.
+
+### Interface
+
+- GTA sunset theme (neon pink / violet / cyan) over a live Matrix-rain backdrop
+- Wavy pill buttons with travelling sheen + press depth; flowing tab pills; glowing switch toggles; futuristic dropdowns
+- Tabs keep everything sorted: **Launcher · Graphics · Performance · Advanced · Mods · Saves · System**
+- **Hover help on every control** — a plain-English line explains each dial before you touch it
+- Draw distance / traffic / crowd are drag **sliders** with live % readouts (leftmost = core default)
+- **Big-readable text** — larger labels & hints, brighter muted text, roomier cards/controls, unit-labelled dials (FPS cap in frames/sec, resolution example, % scales, MB RAM floor)
+- **Presets say what they set:** applying a preset / quick profile / saved profile **flashes every dial it changed**, and the Active line tracks the mix's origin — edit anything afterwards and it flips to **Custom (edited from …)**
+- **Launch summary bar:** next-launch preset · resolution · upscaler · frame generation · rough VRAM estimate range, plus what applies at launch vs live in F10 — updates on every change
+- **Safer profile flow:** inline confirmation by the name field (empty name focuses the field), delete asks twice with the profile name shown — plus a 20-second **Undo**
+- **Keyboard & small windows:** strong focus rings, Tab through everything, ←/→ switch tabs and ride sliders, Space toggles, single-column layout when narrow, reduced-motion respected
+- **Home screen:** first-run lands on a big **▶ Play** button with the selected game and profile in plain sight, plus one-tap simple presets
+- **Simple presets — Low · Balanced · Stable 30 FPS · Rescue:** plain names, each with a note saying exactly what it changes; applying any preset/profile shows a **before/after summary** (changed dials also flash pink) with **Undo**, and **Restore defaults** lives by the Launch buttons (your paths are kept)
+- **System at a glance:** big status tiles (setup ready?, errors/hitches in log, next-launch setup, free RAM) before the technical log, which expands on demand; every scanner ⚠ now prints the **likely cause + safe next step** (also inside Copy error report)
+- **Performance check:** guided 60-second test (launch → your usual spot → Start) that records the core’s long-frame times from the log — count/min, average & worst — saved on-PC with vs-previous deltas, so a change’s effect is provable instead of vibes. Checks also record average VRAM, minimum free RAM and crash-class lines seen during the window
+- **Benchmark route test-and-tune loop (System):** save one fixed route (starting spot, drive/traversal, duration 30–120s) — the first completed run becomes the **baseline** with its exact settings snapshot. Change **exactly one dial** (“Check my one change” names the diff vs baseline and warns if it's more than one), re-run the identical route, and get a plain-language verdict per axis (“Loading improved by ~8s; FPS unchanged”, “More frame spikes”, “This change caused instability”) — never a single opaque score. Runs record average FPS when the core logs it, spike count/min + average/worst/p95 frame times, launch-to-first-frames loading time (via **Launch & time loading**), VRAM/RAM extremes, enabled mods and crash outcome; any clean run can be saved as a **best-known profile** in one click. Crown can't drive for you — you park at the start spot and drive hands-on, which is exactly what makes the comparison honest
+- **Automatic crash recovery:** every settings change (preset, profile, loading mode, or a single dial) saves the previous settings first (`crown.pendingChange`); if the next launch crashes, a **Restore previous settings** bar appears by Launch — even after restarting Crown — with separate **Restore previous mods** and **Keep the change** options. Clean exits promote the launched settings to last-known-good
+- **Mod combination tester (Mods tab):** guided 1-2-3 — **base game** (all mods off) → **selected mod alone** → **all mods together** — each step launches and records clean/crashed with a plain verdict (single-mod culprit vs combination conflict vs not-mods-at-all), and **Restore my previous mod setup** puts the exact pre-test setup + No-mods switch back
+- **Crash & stutter investigation mode (System):** for “crashes when driving fast” — press **Ctrl+Shift+M** in game (global hotkey, stays live during play) the moment a hitch/problem happens, or use the marker button. A rolling telemetry tape (sampled every 3s while playing: FPS/frame spikes, VRAM, free RAM, committed memory, disk space) plus your markers is **preserved with the crash report** when the game closes unexpectedly, and survives Crown restarts. The focused report shows the last event, the 30s of tape and log lines just before it, a first-third vs last-third memory trend (rising VRAM/committed or falling free RAM), and one **safe next test** to run — suggestions are hypotheses to test, never claimed causes. Copyable for chat reports
+- **Normal vs fast driving, labelled:** benchmark runs now carry a Drive-test label (Normal / Fast / Free); the investigation card compares your latest completed normal-speed run against your latest fast run on the same route (FPS, spikes/min, worst frame, VRAM, crash counts) and calls out fast-only patterns
+- **Loading milestones, honestly labelled:** “first frames” remains the automatic proxy (core rendering — explicitly **not** fully loaded) and is now always named as such; optional manual markers **🌍 World visible** and **🎮 Playable now** timestamp when you actually see the world / can play, stored and reported as three separate numbers
+- **FPS ≠ Fast Loading:** Home separates **⚡ FPS/visuals** (Low · Balanced · Quality) from **💾 Fast loading** (Title default · Fast streaming · Preloaded) — loading modes touch only streaming/memory/preload dials, with the RAM cost stated up front; neither axis silently assumes the other
+- **SSD check + pre-launch health check:** if the game sits on a hard drive you get a plain warning (moving to an SSD is usually the biggest loading fix — Crown never moves your files). The health check (Settings → Game) covers disk space, game files, storage type, enabled mods, free RAM and whether the game is already running, offering Repair runtimes only when folders are actually missing
+- **Mod testing:** one-click **launch without mods** test plus a newest-first .asi list (recent additions badged) with reversible Enable/Disable toggles — disabling renames to `.asi.disabled`, nothing is deleted; re-enable one at a time to find a conflict
+- **Crash summary + kept reports:** a short last-crash card (first problem, counts, safe next steps) with the full log one click away; the last crash report is kept across restarts
+- **Recovery:** every preset/profile change snapshots your settings to disk first — **Undo** works even after restarting Crown, and **Restore defaults** lives by Launch (paths kept). Stable 30 FPS (fast-driving troubleshooting) starts conservative with verified dials only and explains each one
+- Closes to the **tray**; **F10** brings it back and can stop the game — near-zero background footprint
+
+### Presets & quick profiles
+
+- Console presets: Potato · Low-RAM · RTX 3060 Low-VRAM · Series S · Series X · Smooth · Ultra · **PS5 Pro** (max-quality preset name riding Series X)
+- One-tap quick profiles: **Max FPS · Performance · Stable driving** (anti-crash fast-travel setup) **· Balanced · Quality · Custom** — presets only pre-fill; every dial stays tweakable
+
+### Launch & monitoring
+
+- **Live run timer** on Launch (`Running MM:SS`, flips to `Last run MM:SS` on exit/crash — handy for reports)
+- **Prepare shaders** with live timer + **progress bar** (real shader counts from the core log; cache-growth estimate between runs)
+- Core output captured to `crown-last-run.log`; stray console windows auto-hidden (never killed)
+
+### Settings — 149 dials, all in the UI, none in code
+
+- Resolution/refresh, console mode, upscaler (DLSS/FSR/XeSS + render scale + sharpening), frame generation 2× (DLSS/FSR/XeSS — DLSS FG auto-falls back to FSR on GPUs that can't run it, e.g. RTX 3060, with a launch-status note), ray reconstruction & reflections, texture detail/sharpness/anisotropy
+- Performance sliders plus frame batch pool / subrender / pipeline workers (source-verified core dials)
+- Streaming safety: texture streaming speed rule, **RAM floor for GPU copies** (single-stick guard), DirectStorage cache size + min-free guard, adaptive mip limits
+- Advanced drawer: colour, HDR, overlay themes/keys, worker counts, cache sizes, per-quality ini keys — applied at launch; **game files are never edited**
+
+### Crown core branding
+
+- Launches a same-folder copy renamed to **`crown.exe`** with display text patched VODKA → Crown, so **F9/F10 say Crown**; your stock `vodka.exe` is never modified
+- The **F9 performance overlay and F10 settings menu wear the kingscottish Vice-sunset colours** by default — neon pink `#FF2E88` → violet `#8B3DFF` → cyan `#00E5FF`, matching this launcher and the mod menu (changeable under Settings → Display → Overlays)
+- **F10 controls live mid-game, synced both ways:** draw/traffic/crowd density, frame generation with a ready generator, gamma, TAA, motion blur, DLSS preset, texture detail and quality levels apply instantly in F10 with **no restart**; only upscaler mode and render-scale type are next-launch (core pipelines build at startup). Crown imports every F10 change back into its own settings while you play (note in the System tab), so F10 choices stick and are never clobbered
+- Same backup-first display patching for installed `.asi` mod menus (restorable from `.crown-backup`)
+
+### The mod menu — kingscottish (in-game)
+
+- Ships a **kingscottish theme** for the mod menu: neon sunset colours, banner logo replaced with the kingscottish banner, `kerosene.gg` site text hidden — installed automatically at launch (backup-first `settings.ini` swap)
+- The binary banner-title slot is repacked to the 12-letter name **kingscottish** (byte-exact; neighbouring labels preserved). Internal config keys, paths and workshop URL stay untouched — renaming those would break the mod
+- **Crown Places:** 1,414 real locations (homes, businesses, shops, restaurants, hotels…) merged data-only into the menu's table with backup — open the menu → Teleport → Locations
+- Mods tab also has a clean **No mods** low-RAM mode and mod-folder status
+
+### Crown Properties — buy businesses & houses
+
+- **801 purchasable properties** from Crown Places (331 businesses · 216 shops · 160 food & drink · 94 homes) with deterministic prices ($60k–$8.3M by type and area)
+- Registry cash starting at $1,000,000; **Buy / Sell (90% refund)** persisted in `crown-properties.json` beside the launcher
+- In-game buy prompts + daily income via a ViceHook plugin is the roadmap (the 307-function ViceHook API was audited from the shipped DLL; full spec in this repo's git history)
+
+### Saves — your old VODKA saves just work
+
+- Auto-find scores candidate folders by actual save files, uses the richest one, and warns if an even richer folder exists; manual picker as fallback
+
+### Problems scanner + Everything Log
+
+- **Problems scanner** (System tab): every error/warning line from all logs extracted and colour-grouped, plus setup problems (missing core/game/runtimes, low disk, low RAM) — **and a performance doctor** that reads the core's own numbers from your last run (`commit_limit_mb`, `pc_ram_free_mb`, `pc_commit_free_mb`, `dlssfg_ms`, hitch count) and tells you the exact fix for low FPS. Auto-scans on startup and when the game exits
+- **Copy error report**: setup problems + log errors + frontend errors + diagnostics in one paste
+- **🛟 Rescue profile (low-FPS fix):** one click in the scanner card (or the Rescue quick-profile button) applies the single-stick survival mix — Low-RAM 1080p/30 base, DLSS render 2/3, **FSR frame generation 2×** (DLSS FG can't run on an RTX 3060), textures 2 levels down, draw 50% / traffic+crowd 35%, **mods off**, 2048 MB RAM floor, batch 32 / subrender 8 — with every changed dial flashing pink
+- **Everything Log**: system, setup, saves, caches, settings and log tails in a single copy-paste report for the chat
+- Diagnostics include **free-disk readouts** (core drive + system drive)
+
+### Performance notes (16 GB single-stick PCs)
+
+- Use **Stable driving** for fast travel; keep **~20 GB free on C:** for the pagefile (a bigger custom pagefile on C: is the free crash-fix); close heavy apps before launching
+- RAM floor 2048 MB + Title-default texture streaming speed stop the thrash/crash spiral
+- Full history in [`CHANGELOG.md`](CHANGELOG.md); plugin roadmap in git history
+
+### Safety
+
+- Crown never edits, moves or deletes game files. It writes only its own settings beside the exe, core data/cache folders, and backup-first edits inside the mods folder (locations merge, theme install, display-text patches — each restorable from `.crown-backup`)
+- Runtime DLL installs are SHA-256 + Authenticode verified (`scripts/get-runtimes.ps1`)
+
+**Socials:** [GitHub](https://github.com/kingscottish1) · [TikTok](https://www.tiktok.com/@kingscottish1live) · [Facebook](https://www.facebook.com/KingScottishWully/) — also linked in the launcher footer.

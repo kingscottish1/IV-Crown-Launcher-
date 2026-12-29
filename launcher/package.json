@@ -1,12 +1,14 @@
 {
   "name": "crown-launcher",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Crown launcher — lightweight Tauri shell for the Crown core (crown.exe / legacy vodka.exe).",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "serve": "node frontend/serve.mjs",
+    "check": "node --check frontend/src/main.js"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

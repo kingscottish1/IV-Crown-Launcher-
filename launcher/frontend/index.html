@@ -5,15 +5,75 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Crown</title>
     <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="icon" type="image/png" href="./assets/crown-logo.png" />
   </head>
   <body>
+    <canvas id="rain"></canvas>
     <main>
       <header>
-        <h1>👑 Crown</h1>
-        <p class="sub">Lightweight launcher · built for low VRAM / low RAM systems</p>
+        <h1><img class="logo" src="./assets/crown-logo.png" alt="Crown VI logo" />Crown</h1>
+        <p class="sub">Lightweight launcher by kingscottishdev · built for low VRAM / low RAM systems</p>
+        <label class="check"><input id="rainToggle" type="checkbox" checked /> Matrix rain background (transparent window — untick for max FPS headroom)</label>
       </header>
+    <nav class="tabs" id="mainTabs" aria-label="Crown sections">
+      <button type="button" class="tab-btn" data-maintab="home">Home</button>
+      <button type="button" class="tab-btn" data-maintab="settings">Settings</button>
+      <button type="button" class="tab-btn" data-maintab="saves">Saves</button>
+      <button type="button" class="tab-btn" data-maintab="mods">Mods</button>
+      <button type="button" class="tab-btn" data-maintab="system">System</button>
+    </nav>
+    <nav class="subtabs" id="subTabs" aria-label="Settings categories">
+      <button type="button" class="tab-btn" data-subtab="graphics">Graphics</button>
+      <button type="button" class="tab-btn" data-subtab="display">Display</button>
+      <button type="button" class="tab-btn" data-subtab="performance">Performance</button>
+      <button type="button" class="tab-btn" data-subtab="advanced">Advanced</button>
+      <button type="button" class="tab-btn" data-subtab="game">Game</button>
+      <button type="button" class="tab-btn" data-subtab="launcher">Launcher</button>
+    </nav>
+      <div id="settingHelp" class="hint">Hover or tap any setting to see what it does — FPS/VRAM impact included.</div>
 
-      <section class="card">
+      <section class="card" data-tab="home">
+        <div class="home-play-row">
+          <button id="homeLaunchBtn" type="button" class="primary big-play">▶ Play</button>
+          <div class="home-status">
+            <div id="homeGameLine" class="home-line">🎮 …</div>
+            <div id="homeProfileLine" class="home-line">Profile: …</div>
+            <div id="homeSummaryLine" class="hint">…</div>
+          </div>
+        </div>
+        <div class="label" style="margin-top:16px">⚡ FPS / visuals — how it looks & runs (one tap, then Play)</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="simpleLowBtn" type="button" class="simple-preset-btn" data-simple="low">Low · FPS-first</button>
+          <button id="simpleBalancedBtn" type="button" class="simple-preset-btn" data-simple="balanced">Balanced</button>
+          <button id="simpleQualityBtn" type="button" class="simple-preset-btn" data-simple="quality">Quality visuals</button>
+        </div>
+        <div class="label" style="margin-top:14px">💾 Fast loading — storage, memory & asset streaming (separate from visuals)</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="loadingDefaultBtn" type="button" class="loading-mode-btn" data-loading="default">Title default</button>
+          <button id="loadingFastBtn" type="button" class="loading-mode-btn" data-loading="fast">Fast streaming</button>
+          <button id="loadingPreloadedBtn" type="button" class="loading-mode-btn" data-loading="preloaded">Preloaded (uses RAM)</button>
+        </div>
+        <div class="label" style="margin-top:14px">🛟 Troubleshooting</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="simpleStableBtn" type="button" class="simple-preset-btn" data-simple="stable">Stable 30 FPS</button>
+          <button id="simpleRescueBtn" type="button" class="simple-preset-btn" data-simple="rescue">🛟 Rescue</button>
+        </div>
+        <div id="simplePresetNote" class="hint">FPS presets trade resolution & effects for speed. Loading presets only touch streaming/memory dials — pick one from each group. Problems at speed? Stable 30 FPS explains every dial it sets, start to finish. Changed dials flash pink and a before/after summary appears by the Launch buttons with Undo.</div>
+        <div class="hint">Fine-grained dials live under <strong>Settings</strong>. Everything you pick here is editable there afterwards — editing marks the mix <strong>Custom</strong>.</div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="game">
+        <span class="label">Pre-launch health check</span>
+        <div id="healthCheckList" class="hint">Checks disk space, game files, SSD vs hard drive, enabled mods, free RAM and whether the game is already running — before you launch.</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="healthCheckBtn" type="button" class="small">Run check</button>
+          <button id="healthRepairBtn" type="button" class="small" hidden>Repair runtimes</button>
+          <button id="healthNoModsBtn" type="button" class="small">Launch without mods (test)</button>
+        </div>
+        <div class="hint">Repair only re-fetches the official runtime DLL folders beside the core (hash-verified) — it never moves or deletes your game files.</div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="game">
         <div class="row between">
           <span class="label" style="margin: 0">First-run checklist</span>
           <span>
@@ -22,10 +82,19 @@
           </span>
         </div>
         <div id="setupList" class="hint">checking…</div>
+        <div id="sysInfo" class="hint"></div>
+        <div id="vramLive" class="hint"></div>
         <div id="cacheInfo" class="hint"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="savesBtn" class="small">Saves folder</button>
+          <button id="modsBtn" class="small">Mods folder</button>
+          <button id="diagBtn" class="small" title="Copy a diagnostics report with personal paths removed">Copy diagnostics</button>
+          <button id="ramAppsBtn" class="small" title="List the biggest memory users so you can close them before playing">What's using RAM?</button>
+        </div>
+        <div id="ramApps" class="hint"></div>
       </section>
 
-      <section class="card" id="coreCard">
+      <section class="card" id="coreCard" data-tab="settings" data-sub="game">
         <div class="row between">
           <span class="label">Core</span>
           <span id="coreStatus" class="status">checking…</span>
@@ -33,7 +102,7 @@
         <div class="hint" id="corePath"></div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="game">
         <label class="label" for="gamePath">Game executable</label>
         <div class="pathrow">
           <input id="gamePath" type="text" spellcheck="false"
@@ -56,23 +125,28 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="settings" data-sub="graphics">
         <div class="grid">
           <div>
             <label class="label" for="preset">Preset</label>
             <select id="preset">
               <option value="3060-low-vram">RTX 3060 · Low VRAM (recommended)</option>
+              <option value="low-ram">Low RAM · single stick (1080p / 30 FPS)</option>
+              <option value="potato">Potato PC · ultra low (720p / 30 FPS)</option>
               <option value="series-s">Series S profile</option>
               <option value="series-x">Series X profile</option>
+              <option value="smooth">Smooth high FPS · good PCs (1080p / 120 FPS)</option>
+              <option value="ultra">Ultra · beast tuning (1440p / 120 FPS)</option>
+              <option value="ps5pro">PS5 Pro look · max settings (expect stutter)</option>
               <option value="custom">Custom (no console profile)</option>
             </select>
           </div>
           <div>
-            <label class="label" for="resolution">Resolution</label>
+            <label class="label" for="resolution">Resolution (e.g. 1920×1080)</label>
             <input id="resolution" type="text" spellcheck="false" placeholder="core default" />
           </div>
           <div>
-            <label class="label" for="frameRate">FPS cap</label>
+            <label class="label" for="frameRate">FPS cap (frames/sec)</label>
             <input id="frameRate" type="text" spellcheck="false" placeholder="unlimited" />
           </div>
         </div>
@@ -80,7 +154,44 @@
           <input id="pacing" type="checkbox" checked />
           Smooth frame pacing (on = steadier frames, slight input delay)
         </label>
+        <label class="check">
+          <input id="noMods" type="checkbox" />
+          Disable mods (pure base game — less RAM/VRAM, for weak PCs)
+        </label>
+        <label class="check">
+          <input id="highPriority" type="checkbox" />
+          Game priority High (opt-in anti-stutter — steadier frames, uses more CPU priority)
+        </label>
         <div class="hint" id="presetHint"></div>
+        <div class="hint" id="profileSummary"></div>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap" role="group" aria-label="Console quality">
+          <span class="hint" style="margin:0">Console quality:</span>
+          <button type="button" class="small console-btn" data-console="series-s">Series S</button>
+          <button type="button" class="small console-btn" data-console="series-x">Series X</button>
+          <button type="button" class="small console-btn" data-console="ps5pro">PS5 Pro</button>
+          <button type="button" class="small console-btn" data-console="custom">Custom</button>
+        </div>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <span class="hint" style="margin:0">Quick profiles:</span>
+          <button type="button" class="small profile-btn" data-profile="maxfps">Max FPS</button>
+          <button type="button" class="small profile-btn" data-profile="performance">Performance</button>
+          <button type="button" class="small profile-btn" data-profile="stable">Stable driving</button>
+          <button type="button" class="small profile-btn" data-profile="balanced">Balanced</button>
+          <button type="button" class="small profile-btn" data-profile="quality">Quality</button>
+          <button type="button" class="small profile-btn" data-profile="rescue">Rescue</button>
+          <button type="button" class="small profile-btn" data-profile="custom">Custom</button>
+        </div>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <input id="profileName" type="text" spellcheck="false" placeholder="Profile name (e.g. Potato night)" />
+          <button id="saveProfileBtn" type="button">Save profile</button>
+          <select id="profileSelect"></select>
+          <button id="deleteProfileBtn" type="button">Delete</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <span id="profileStatus" class="hint" role="status"></span>
+          <button id="undoDeleteProfileBtn" type="button" class="small" hidden>↩ Undo delete</button>
+        </div>
+        <div class="hint">Quick profiles fill the fields below (tweak anything after — edits mark the mix <strong>Custom</strong>). Named profiles save every setting on this page.</div>
         <div class="hint">
           Low-VRAM preset = Series S profile at 1080p with a 60 FPS cap: the most
           VRAM/RAM headroom on an RTX 3060 with 16 GB RAM. Frame generation stays
@@ -89,29 +200,1197 @@
         </div>
       </section>
 
+      <section class="card" data-tab="settings" data-sub="graphics">
+        <span class="label">Graphics — applies at launch</span>
+        <div class="grid">
+          <div>
+            <label class="label" for="upscalerSel">Upscaler</label>
+            <select id="upscalerSel">
+              <option value="">Core default (auto)</option>
+              <option value="dlss">DLSS</option>
+              <option value="fsr">FSR</option>
+              <option value="xess">XeSS</option>
+              <option value="off">Off (game TAAU)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="fgSel">Frame generation</label>
+            <select id="fgSel">
+              <option value="">Core default</option>
+              <option value="2x">2x (double FPS)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="fgGenSel">Frame gen type</label>
+            <select id="fgGenSel">
+              <option value="">Core default</option>
+              <option value="dlss">DLSS FG</option>
+              <option value="fsr">FSR FG</option>
+              <option value="xess">XeSS FG</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="streamSel">Texture streaming speed</label>
+            <select id="streamSel">
+              <option value="">Title default (safest)</option>
+              <option value="soft">Soft (faster upgrades)</option>
+              <option value="off">Off (fastest, more spikes)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="texDetailSel">Texture detail (VRAM)</label>
+            <select id="texDetailSel">
+              <option value="">Full</option>
+              <option value="1 level down">1 level down</option>
+              <option value="2 levels down">2 levels down (big VRAM saver)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="texSharpSel">Texture sharpness</label>
+            <select id="texSharpSel">
+              <option value="">Sharp (default)</option>
+              <option value="sharp">Sharp</option>
+              <option value="soft">Soft (less shimmer)</option>
+              <option value="off">Off (blurrier)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="sharpenSel">Upscaler sharpening</label>
+            <select id="sharpenSel">
+              <option value="">Core default</option>
+              <option value="0.0">0.0 — off</option>
+              <option value="0.3">0.3</option>
+              <option value="0.5">0.5</option>
+              <option value="0.7">0.7</option>
+              <option value="1.0">1.0 — max</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="displaySel">Display mode</label>
+            <select id="displaySel">
+              <option value="">Borderless (default)</option>
+              <option value="borderless">Borderless fullscreen</option>
+              <option value="windowed">Windowed</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="anisoSel">Anisotropic filtering</label>
+            <select id="anisoSel">
+              <option value="">16x (default)</option>
+              <option value="off">Game default (potato saver)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="reflexSel">NVIDIA Reflex</label>
+            <select id="reflexSel">
+              <option value="">Core default</option>
+              <option value="off">Off</option>
+              <option value="on">On</option>
+              <option value="boost">On + Boost (max clocks)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="vsyncSel">VSync</label>
+            <select id="vsyncSel">
+              <option value="">Core default</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="renderScaleSel">Render scale</label>
+            <select id="renderScaleSel">
+              <option value="">Title default (1/1)</option>
+              <option value="1/2">1/2 — big FPS win</option>
+              <option value="2/3">2/3</option>
+              <option value="3/4">3/4</option>
+              <option value="5/6">5/6</option>
+              <option value="7/8">7/8</option>
+              <option value="9/10">9/10</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="drawSel">Draw distance (%)</label>
+            <div class="slider-row">
+              <input type="range" id="drawSel" min="0" max="150" step="25" value="100" />
+              <span id="drawVal" class="slider-val">100%</span>
+            </div>
+          </div>
+          <div>
+            <label class="label" for="trafficSel">Traffic density (%)</label>
+            <div class="slider-row">
+              <input type="range" id="trafficSel" min="0" max="150" step="5" value="100" />
+              <span id="trafficVal" class="slider-val">100%</span>
+            </div>
+          </div>
+          <div>
+            <label class="label" for="crowdSel">Pedestrian density (%)</label>
+            <div class="slider-row">
+              <input type="range" id="crowdSel" min="0" max="150" step="5" value="100" />
+              <span id="crowdVal" class="slider-val">100%</span>
+            </div>
+          </div>
+          <div>
+            <label class="label" for="batchPoolSel">Frame batch pool (render speed)</label>
+            <select id="batchPoolSel">
+              <option value="">Core default (12)</option>
+              <option value="16">16</option>
+              <option value="24">24 — faster frames</option>
+              <option value="32">32 — max</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="subrenderWorkersSel">Render recording threads</label>
+            <select id="subrenderWorkersSel">
+              <option value="">Core default (scales with CPU)</option>
+              <option value="8">8 — max</option>
+              <option value="7">7</option>
+              <option value="6">6</option>
+              <option value="5">5 — title default</option>
+            </select>
+          </div>
+                  <div>
+          <label class="label" for="overlayThemeSel">F10 menu / F9 overlay theme</label>
+          <select id="overlayThemeSel">
+            <option value="kingscottish">kingscottish (ours)</option>
+            <option value="ember">Ember (core default)</option>
+            <option value="vice">Vice</option>
+            <option value="ocean">Ocean</option>
+            <option value="obsidian">Obsidian</option>
+            <option value="leonida">Leonida</option>
+            <option value="zinc">Zinc</option>
+            <option value="paper">Paper</option>
+            <option value="chalk">Chalk</option>
+            <option value="ink">Ink</option>
+          </select>
+        </div>
+<div>
+            <label class="label" for="perfOverlaySel">Performance overlay</label>
+            <select id="perfOverlaySel">
+              <option value="">Saved preference</option>
+              <option value="off">Off</option>
+              <option value="simple">Simple</option>
+              <option value="full">Full</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="panelKeySel">Overlay key</label>
+            <select id="panelKeySel">
+              <option value="">Auto (F9)</option>
+              <option value="f9">F9</option>
+              <option value="f12">F12</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="dlssPresetInput">DLSS preset (letter)</label>
+            <input id="dlssPresetInput" type="text" spellcheck="false" placeholder="Auto" maxlength="2" />
+          </div>
+        </div>
+        <label class="check">
+          <input id="rrToggle" type="checkbox" />
+          Ray Reconstruction (DLSS denoised reflections/shadows — costs FPS/VRAM)
+        </label>
+        <label class="check">
+          <input id="rawToggle" type="checkbox" />
+          Raw reflections (sharper, needs RR on — costs FPS/VRAM)
+        </label>
+        <label class="check">
+          <input id="fullReflToggle" type="checkbox" />
+          Full-detail reflections (costs some FPS)
+        </label>
+        <label class="check">
+          <input id="ultrawideToggle" type="checkbox" />
+          Ultrawide options (uw-options.ini — only with Resolution on Auto/empty)
+        </label>
+        <label class="check">
+          <input id="letterboxToggle" type="checkbox" />
+          Remove letterboxing
+        </label>
+        <label class="check">
+          <input id="hdrToggle" type="checkbox" />
+          HDR output
+        </label>
+        <label class="check">
+          <input id="asyncToggle" type="checkbox" />
+          Async compute (small FPS win on most drivers)
+        </label>
+        <label class="check">
+          <input id="adaptiveToggle" type="checkbox" />
+          Adaptive texture limits (experimental — catch up after slow frames)
+        </label>
+        <label class="check">
+          <input id="hitchToggle" type="checkbox" />
+          Log long frames (hitch reports in the log — for stutter hunting)
+        </label>
+        <div class="hint">These set documented core variables for this launch. Upscaler <em>mode</em>, gamma, TAA and motion-blur amount are settings.ini / F10-only (see the F10 card below). Draw distance and densities are wired above.</div>
+        <div id="fgStatus" class="hint"></div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="performance">
+        <span class="label">LARP rendering extras — applies at launch (all from the core itself)</span>
+        <div class="grid">
+          <div><label class="label" for="rtSel">Ray tracing</label><select id="rtSel">
+            <option value="">Core default (hardware)</option>
+            <option value="hardware">Hardware</option>
+            <option value="off">Off</option>
+          </select></div>
+          <div><label class="label" for="colorFilterSel">Colour filter (yellow-cast fix)</label><select id="colorFilterSel">
+            <option value="">Default 0% (unchanged)</option>
+            <option value="25">25%</option>
+            <option value="50">50%</option>
+            <option value="75">75%</option>
+            <option value="100">100% — strongest</option>
+          </select></div>
+          <div><label class="label" for="dlssJitterSel">DLSS jitter</label><select id="dlssJitterSel">
+            <option value="">Program default</option>
+            <option value="negate">Negate</option>
+          </select></div>
+          <div><label class="label" for="menuScaleSel">F10 menu size (%)</label><select id="menuScaleSel">
+            <option value="">100% (default)</option>
+            <option value="75">75%</option>
+            <option value="85">85%</option>
+            <option value="100">100%</option>
+            <option value="115">115%</option>
+          </select></div>
+          <div><label class="label" for="panelScaleSel">F9 overlay panel size (%)</label><select id="panelScaleSel">
+            <option value="">100% (default)</option>
+            <option value="75">75%</option>
+            <option value="100">100%</option>
+            <option value="125">125%</option>
+            <option value="150">150%</option>
+            <option value="175">175%</option>
+            <option value="200">200%</option>
+          </select></div>
+          <div><label class="label" for="panelPosSel">Overlay panel position</label><select id="panelPosSel">
+            <option value="">Top-left (default)</option>
+            <option value="top-right">Top-right</option>
+            <option value="bottom-left">Bottom-left</option>
+            <option value="bottom-right">Bottom-right</option>
+          </select></div>
+          <div><label class="label" for="overlayOpacitySel">Overlay/menu opacity (%)</label><select id="overlayOpacitySel">
+            <option value="">80% (default)</option>
+            <option value="40">40%</option>
+            <option value="60">60%</option>
+            <option value="80">80%</option>
+            <option value="100">100%</option>
+          </select></div>
+          <div><label class="label" for="hdrPaperSel">HUD brightness (HDR paper white)</label><select id="hdrPaperSel">
+            <option value="">150 nits (default)</option>
+            <option value="80">80</option>
+            <option value="100">100</option>
+            <option value="120">120</option>
+            <option value="150">150</option>
+            <option value="180">180</option>
+            <option value="203">203</option>
+            <option value="250">250</option>
+            <option value="300">300</option>
+            <option value="400">400</option>
+            <option value="500">500</option>
+          </select></div>
+          <div><label class="label" for="warpReachSel">Frame Warp reach (degrees)</label><select id="warpReachSel">
+            <option value="">Core default</option>
+            <option value="1.0">1.0</option>
+            <option value="1.5">1.5</option>
+            <option value="1.9">1.9 — cleanest kernel</option>
+            <option value="2.5">2.5</option>
+            <option value="3.0">3.0</option>
+            <option value="4.0">4.0 — max</option>
+          </select></div>
+          <div><label class="label" for="swapBuffersSel">Swapchain buffers</label><select id="swapBuffersSel">
+            <option value="">Core default</option>
+            <option value="2">2 (double)</option>
+            <option value="3">3 (triple)</option>
+            <option value="4">4</option>
+          </select></div>
+          <div><label class="label" for="presentInflightSel">Present limit (frames in flight)</label><select id="presentInflightSel">
+            <option value="">Core default</option>
+            <option value="0">Off (no limit)</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="6">6</option>
+            <option value="8">8</option>
+          </select></div>
+          <div><label class="label" for="reflexSleepSel">Reflex CPU sleep (direct driver)</label><select id="reflexSleepSel">
+            <option value="">Auto (default)</option>
+            <option value="auto">Auto</option>
+            <option value="always">Always delay</option>
+            <option value="never">Never delay</option>
+          </select></div>
+          <div><label class="label" for="slReflexSleepSel">Reflex sleep (Streamline)</label><select id="slReflexSleepSel">
+            <option value="">Core default</option>
+            <option value="1">Always allow delay</option>
+            <option value="0">Always skip delay</option>
+          </select></div>
+          <div><label class="label" for="rrPresetSel">Ray Reconstruction preset</label><select id="rrPresetSel">
+            <option value="">Driver default</option>
+            <option value="A">Preset A</option>
+            <option value="B">Preset B</option>
+            <option value="C">Preset C</option>
+            <option value="D">Preset D</option>
+            <option value="E">Preset E</option>
+            <option value="F">Preset F</option>
+            <option value="G">Preset G</option>
+            <option value="H">Preset H</option>
+            <option value="J">Preset J</option>
+            <option value="K">Preset K</option>
+            <option value="L">Preset L</option>
+            <option value="M">Preset M</option>
+          </select></div>
+          <div><label class="label" for="rrHoldSel">RR hold frames (repeat last picture)</label><select id="rrHoldSel">
+            <option value="">8 (default)</option>
+            <option value="0">0 — never repeat</option>
+            <option value="2">2</option>
+            <option value="4">4</option>
+            <option value="8">8</option>
+            <option value="16">16</option>
+            <option value="30">30</option>
+            <option value="60">60</option>
+          </select></div>
+          <div><label class="label" for="keepPipelinesSel">Keep graphics pipelines in RAM</label><select id="keepPipelinesSel">
+            <option value="">Selective (default)</option>
+            <option value="base">Base</option>
+            <option value="all">All (+quad variants)</option>
+          </select></div>
+                  <div>
+          <label class="label" for="pipelineWorkersSel">Pipeline compile workers</label>
+          <select id="pipelineWorkersSel">
+            <option value="">Core default</option>
+            <option value="8">8</option>
+            <option value="12">12</option>
+            <option value="16">16</option>
+            <option value="24">24 — fastest prep (more RAM while compiling)</option>
+          </select>
+        </div>
+<div><label class="label" for="inWorldWorkersSel">Pipeline workers after startup</label><select id="inWorldWorkersSel">
+            <option value="">Startup count</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="4">4</option>
+          </select></div>
+          <div><label class="label" for="keptMipsSel">Kept texture mips budget</label><select id="keptMipsSel">
+            <option value="">Core default</option>
+            <option value="256">256 MB</option>
+            <option value="512">512 MB</option>
+            <option value="1024">1024 MB</option>
+            <option value="2048">2048 MB</option>
+          </select></div>
+          <div><label class="label" for="dstorageCacheSel">DirectStorage cache size</label><select id="dstorageCacheSel">
+            <option value="">Core default</option>
+            <option value="1">1 GB</option>
+            <option value="2">2 GB</option>
+            <option value="4">4 GB</option>
+            <option value="8">8 GB</option>
+            <option value="16">16 GB</option>
+          </select></div>
+          <div><label class="label" for="cardHeapSel">GPU upload heap chunk</label><select id="cardHeapSel">
+            <option value="">Auto</option>
+            <option value="32">32 MB</option>
+            <option value="64">64 MB</option>
+            <option value="128">128 MB</option>
+          </select></div>
+          <div><label class="label" for="geomChunkSel">Geometry stream chunk</label><select id="geomChunkSel">
+            <option value="">Auto</option>
+            <option value="1">1 MB</option>
+            <option value="2">2 MB</option>
+            <option value="4">4 MB</option>
+          </select></div>
+          <div><label class="label" for="ramFloorSel">RAM floor for GPU copies (MB)</label><select id="ramFloorSel">
+            <option value="">Off</option>
+            <option value="256">256 MB</option>
+            <option value="512">512 MB</option>
+            <option value="768">768 MB</option>
+            <option value="1024">1024 MB</option>
+            <option value="2048">2048 MB (single-stick guard)</option>
+          </select></div>
+        </div>
+        <label class="check">
+          <input id="dofToggle" type="checkbox" checked />
+          Depth of field (blur background in focus shots)
+        </label>
+        <label class="check">
+          <input id="vignetteToggle" type="checkbox" checked />
+          Vignette (dark corners — off rebuilds ~13 shaders once)
+        </label>
+        <label class="check">
+          <input id="aimVignetteToggle" type="checkbox" checked />
+          Aim/speed vignette (darkens while aiming or driving fast)
+        </label>
+        <label class="check">
+          <input id="darkEdgesToggle" type="checkbox" checked />
+          Dark screen edges
+        </label>
+        <label class="check">
+          <input id="heatHazeToggle" type="checkbox" checked />
+          Heat haze shimmer above hot surfaces
+        </label>
+        <label class="check">
+          <input id="rainFixToggle" type="checkbox" checked />
+          Rain fix (restores missing free-roam rain, game 1.0.2.1)
+        </label>
+        <label class="check">
+          <input id="weatherFixToggle" type="checkbox" />
+          Weather fix hooks (game 1.0.2.1 experiments)
+        </label>
+        <label class="check">
+          <input id="firstPersonToggle" type="checkbox" />
+          First-person view at launch (F7 switches, 1.0.2.1)
+        </label>
+        <label class="check">
+          <input id="warpFgToggle" type="checkbox" />
+          Allow Frame Warp together with DLSS frame gen
+        </label>
+        <label class="check">
+          <input id="submitAheadToggle" type="checkbox" />
+          Submit-ahead queue (needs GPU timing — expert)
+        </label>
+        <label class="check">
+          <input id="reflexXefgToggle" type="checkbox" />
+          Keep Reflex delay with XeSS frame gen
+        </label>
+        <label class="check">
+          <input id="rrSpecToggle" type="checkbox" checked />
+          Motion vectors for RR reflections
+        </label>
+        <label class="check">
+          <input id="rrInOrderToggle" type="checkbox" />
+          RR in-order recording (troubleshooting only)
+        </label>
+        <label class="check">
+          <input id="noTearingToggle" type="checkbox" />
+          Force composed presentation (no tearing, may add latency)
+        </label>
+        <label class="check">
+          <input id="lazyToggle" type="checkbox" />
+          Lazy pipelines (faster start, possible first-visit hitches)
+        </label>
+        <label class="check">
+          <input id="hideBannerToggle" type="checkbox" />
+          Hide pipeline compilation banner in game
+        </label>
+        <div class="hint">Every dial here maps to a real core variable (hover any control for its effect). The frame-warp on/off switch itself, upscaler mode, gamma, TAA and motion-blur amount live in the core settings.ini / F10 menu below — this card sets their launch-time companions.</div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="advanced">
+        <span class="label">Contributor fixes & diagnostics — applies at launch</span>
+        <div class="grid">
+          <div><label class="label" for="thinPrioritySel">Translator thread priority</label><select id="thinPrioritySel">
+            <option value="">Core default (demand)</option>
+            <option value="normal">Normal priority restored</option>
+            <option value="normal-unthrottled">Normal + no power throttle</option>
+          </select></div>
+          <div><label class="label" for="pipelineBannerSel">Pipeline banner timing</label><select id="pipelineBannerSel">
+            <option value="">Core default</option>
+            <option value="startup">Only during startup</option>
+          </select></div>
+          <div><label class="label" for="dlssKeepSrSel">Keep DLSS Super Resolution resident (with RR)</label><select id="dlssKeepSrSel">
+            <option value="">Core default (release idle SR)</option>
+            <option value="1">Keep resident (more VRAM)</option>
+            <option value="0">Always release</option>
+          </select></div>
+          <div><label class="label" for="d3d12BgSel">D3D12 background mode</label><select id="d3d12BgSel">
+            <option value="">Core default</option>
+            <option value="no-work">no-work (NVIDIA crash workaround)</option>
+          </select></div>
+          <div><label class="label" for="keepMinFreeSel">Min free disk for texture cache</label><select id="keepMinFreeSel">
+            <option value="">Core default</option>
+            <option value="256">256 MB</option>
+            <option value="512">512 MB</option>
+            <option value="1024">1024 MB</option>
+            <option value="2048">2048 MB</option>
+          </select></div>
+        </div>
+        <label class="check">
+          <input id="driverCacheWarmToggle" type="checkbox" checked />
+          Warm NVIDIA driver shader cache at startup
+        </label>
+        <label class="check">
+          <input id="bgEcoresToggle" type="checkbox" checked />
+          Background efficiency-core placement (hybrid CPUs)
+        </label>
+        <label class="check">
+          <input id="scriptGuardToggle" type="checkbox" checked />
+          Script crash recovery guards (1.0.2.1)
+        </label>
+        <label class="check">
+          <input id="helperEntryToggle" type="checkbox" checked />
+          Early helper-lane check (RDNA 3 note)
+        </label>
+        <label class="check">
+          <input id="filledLevelsToggle" type="checkbox" />
+          Filled texture levels (DILIH — start views at ready mip)
+        </label>
+        <label class="check">
+          <input id="cullFirstToggle" type="checkbox" />
+          Culling waits for its pipelines (DILIH — never skipped)
+        </label>
+        <label class="check">
+          <input id="rtFastTraceToggle" type="checkbox" />
+          Fast ray-tracing path (GIMZZY optimisation)
+        </label>
+        <label class="check">
+          <input id="gpuTimingToggle" type="checkbox" />
+          GPU timing queries (enables submit-ahead too)
+        </label>
+        <label class="check">
+          <input id="streamScoreToggle" type="checkbox" />
+          Log texture stream scores (diagnostic)
+        </label>
+        <label class="check">
+          <input id="rrCheckToggle" type="checkbox" />
+          Log RR input checks (diagnostic)
+        </label>
+        <label class="check">
+          <input id="keepDrawnToggle" type="checkbox" />
+          Keep drawn pipelines resident (preload switch — more RAM)
+        </label>
+        <label class="check">
+          <input id="keepWorldToggle" type="checkbox" />
+          Keep world load resident (preload switch — more RAM)
+        </label>
+        <label class="check">
+          <input id="quadPrewarmToggle" type="checkbox" />
+          Prewarm quad pipeline variants at startup (preload switch)
+        </label>
+        <div><button id="preloadAllBtn" class="small">Load everything first (slow start, smooth play)</button></div>
+        <div class="hint">Path tracing: this core build has no path-tracing mode — LARP_RT is hardware ray tracing on/off only (verified in the binary). The dials above are the real RT-adjacent levers: fast trace path, keep-SR with RR, and GPU timing. If a future core adds a path mode, it lands here.</div>
+      </section>
+
+            <section class="card" data-tab="settings" data-sub="launcher">
+        <span class="label">Launcher</span>
+        <label class="check"><input id="rainToggle2" type="checkbox" checked /> Matrix rain background (same switch as the header)</label>
+        <div class="hint">Folders and app actions. Your saves and settings live in the data folder — the same place the old VODKA launcher used.</div>
+        <div class="row" style="flex-wrap: wrap; gap: 8px; margin-top: 8px">
+          <button id="launcherSavesBtn" class="small">Open saves folder</button>
+          <button id="launcherModsBtn" class="small">Open mods folder</button>
+          <button id="launcherDataBtn" class="small">Open data folder</button>
+          <button id="launcherLogBtn" class="small">Open log folder</button>
+          <button id="launcherQuitBtn" class="small">Quit Crown</button>
+        </div>
+      </section>
+
+<section class="card" data-tab="settings" data-sub="display">
+        <span class="label">Picture &amp; F10 — settings.ini (written at launch, backup kept)</span>
+        <div class="grid">
+          <div><label class="label" for="iniUpscalerModeSel">Upscaler mode (render scale)</label><select id="iniUpscalerModeSel">
+            <option value="">Untouched (Series default)</option>
+            <option value="native">Native / DLAA</option>
+            <option value="ultra quality">Ultra Quality</option>
+            <option value="quality">Quality</option>
+            <option value="balanced">Balanced</option>
+            <option value="performance">Performance</option>
+            <option value="ultra performance">Ultra Performance</option>
+          </select></div>
+          <div><label class="label" for="iniTaaSel">Temporal anti-aliasing (TAA)</label><select id="iniTaaSel">
+            <option value="">Untouched (1 = on)</option>
+            <option value="0">0 — Off</option>
+            <option value="1">1 — On (default)</option>
+            <option value="2">2 — On (variant)</option>
+          </select></div>
+          <div><label class="label" for="iniMotionBlurSel">Motion blur</label><select id="iniMotionBlurSel">
+            <option value="">Untouched</option>
+            <option value="1">On</option>
+            <option value="0">Off</option>
+          </select></div>
+          <div><label class="label" for="iniMotionBlurLimitSel">Motion blur limit</label><select id="iniMotionBlurLimitSel">
+            <option value="">Untouched (default 16)</option>
+            <option value="4">4</option>
+            <option value="8">8</option>
+            <option value="16">16</option>
+            <option value="24">24</option>
+            <option value="32">32</option>
+          </select></div>
+          <div><label class="label" for="iniMotionBlurScaleSel">Motion blur scale</label><select id="iniMotionBlurScaleSel">
+            <option value="">Untouched (default 1)</option>
+            <option value="0.25">0.25</option>
+            <option value="0.5">0.5</option>
+            <option value="0.75">0.75</option>
+            <option value="1">1 — full</option>
+          </select></div>
+          <div><label class="label" for="iniGammaSel">Gamma (picture)</label><select id="iniGammaSel">
+            <option value="">Untouched (default 15)</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+            <option value="11">11</option>
+            <option value="12">12</option>
+            <option value="13">13</option>
+            <option value="14">14</option>
+            <option value="15">15</option>
+            <option value="16">16</option>
+            <option value="17">17</option>
+            <option value="18">18</option>
+            <option value="19">19</option>
+            <option value="20">20</option>
+            <option value="21">21</option>
+            <option value="22">22</option>
+            <option value="23">23</option>
+            <option value="24">24</option>
+            <option value="25">25</option>
+            <option value="26">26</option>
+            <option value="27">27</option>
+            <option value="28">28</option>
+            <option value="29">29</option>
+          </select></div>
+          <div><label class="label" for="iniMenuKeySel">Settings menu key (F10)</label><select id="iniMenuKeySel">
+            <option value="">Untouched (F10)</option>
+            <option value="f1">F1</option>
+            <option value="f2">F2</option>
+            <option value="f3">F3</option>
+            <option value="f4">F4</option>
+            <option value="f10">F10</option>
+          </select></div>
+          <div><label class="label" for="iniFpFovSel">First-person FOV (deg, 16:9)</label><select id="iniFpFovSel">
+            <option value="">Untouched</option>
+            <option value="70">70</option>
+            <option value="80">80</option>
+            <option value="90">90</option>
+            <option value="100">100</option>
+            <option value="110">110</option>
+            <option value="120">120</option>
+          </select></div>
+          <div><label class="label" for="iniFrameWarpSel">Reflex 2 Frame Warp</label><select id="iniFrameWarpSel">
+            <option value="">Untouched (Off)</option>
+            <option value="1">On</option>
+            <option value="0">Off</option>
+          </select></div>
+          <div><label class="label" for="iniPerfAlertsSel">Performance alerts (F11)</label><select id="iniPerfAlertsSel">
+            <option value="">Untouched (Auto)</option>
+            <option value="auto">Auto</option>
+            <option value="always">Always</option>
+            <option value="off">Off</option>
+          </select></div>
+          <div><label class="label" for="iniHdrPeakSel">HDR peak brightness (nits)</label><select id="iniHdrPeakSel">
+            <option value="">Untouched (1000)</option>
+            <option value="400">400</option>
+            <option value="600">600</option>
+            <option value="800">800</option>
+            <option value="1000">1000</option>
+            <option value="1200">1200</option>
+            <option value="1500">1500</option>
+            <option value="2000">2000</option>
+            <option value="2500">2500</option>
+            <option value="3000">3000</option>
+            <option value="4000">4000</option>
+          </select></div>
+          <div><label class="label" for="iniHdrBrightSel">HDR picture brightness</label><select id="iniHdrBrightSel">
+            <option value="">Untouched (50)</option>
+            <option value="0">0</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="75">75</option>
+            <option value="100">100</option>
+          </select></div>
+          <div><label class="label" for="iniHdrBlackSel">HDR black level</label><select id="iniHdrBlackSel">
+            <option value="">Untouched (50)</option>
+            <option value="0">0</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="75">75</option>
+            <option value="100">100</option>
+          </select></div>
+        </div>
+        <div class="hint">These write the core’s settings.ini [picture] keys when you launch (Untouched = your current value / F10 choice stays). First write keeps a settings.ini.crown-backup beside it. F10 can still change them live in game — and Crown syncs F10 changes back into its own settings automatically while you play, so F10 stays in control.</div>
+      </section>
+
+      <section class="card" data-tab="settings" data-sub="advanced">
+        <span class="label">Graphics quality — settings.ini (written at launch, backup kept)</span>
+        <div class="hint">The game’s own quality levels, same table the old launcher exposes. Untouched keeps your current in-game/F10 value. Higher = more GPU/VRAM; Ultra everywhere is the stutter recipe on weaker cards — start from the preset letters.</div>
+        <div class="grid">
+          <div><label class="label" for="directional_shadow_qualitySel">Sun shadow quality</label><select id="directional_shadow_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="global_illumination_qualitySel">Global illumination quality</label><select id="global_illumination_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="lighting_qualitySel">Lighting quality</label><select id="lighting_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="local_shadow_qualitySel">Local shadow quality</label><select id="local_shadow_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="mirror_qualitySel">Mirror quality</label><select id="mirror_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="particle_qualitySel">Particle quality</label><select id="particle_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="reflection_qualitySel">Reflection quality</label><select id="reflection_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="subsurface_scatter_qualitySel">Subsurface scattering</label><select id="subsurface_scatter_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="tessellationSel">Tessellation</label><select id="tessellationSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="volumetrics_qualitySel">Volumetrics quality</label><select id="volumetrics_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_qualitySel">Water quality</label><select id="water_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="alpha_transmissionSel">Light through thin surfaces</label><select id="alpha_transmissionSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="bvh_qualitySel">Ray-tracing structure quality</label><select id="bvh_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="decal_qualitySel">Decal quality</label><select id="decal_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="deepsurface_qualitySel">Deep surface quality</label><select id="deepsurface_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="directional_screen_space_shadow_qualitySel">Sun screen-space shadows</label><select id="directional_screen_space_shadow_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="fur_display_qualitySel">Fur display quality</label><select id="fur_display_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="hair_simulation_qualitySel">Hair simulation quality</label><select id="hair_simulation_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="pom_qualitySel">Parallax occlusion quality</label><select id="pom_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_alpha_shadow_qualitySel">See-through shadow quality</label><select id="shadow_alpha_shadow_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_alpha_tinted_shadowsSel">Tinted see-through shadows</label><select id="shadow_alpha_tinted_shadowsSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_grass_shadowsSel">Grass shadows</label><select id="shadow_grass_shadowsSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_long_shadowsSel">Long shadows</label><select id="shadow_long_shadowsSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_particle_shadowsSel">Particle shadows</label><select id="shadow_particle_shadowsSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="shadow_soft_shadowsSel">Soft shadows</label><select id="shadow_soft_shadowsSel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="tree_qualitySel">Tree quality</label><select id="tree_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="imposter_qualitySel">Imposter quality</label><select id="imposter_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="volumetrics_lighting_qualitySel">Volumetric lighting quality</label><select id="volumetrics_lighting_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_lighting_qualitySel">Water lighting quality</label><select id="water_lighting_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_simulation_qualitySel">Water simulation quality</label><select id="water_simulation_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_surface_wave_sim_qualitySel">Water wave simulation</label><select id="water_surface_wave_sim_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_tessellation_qualitySel">Water tessellation</label><select id="water_tessellation_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="world_height_shadow_qualitySel">Height-map shadow quality</label><select id="world_height_shadow_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="timecycle_qualitySel">Time-of-day quality</label><select id="timecycle_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="texture_streaming_qualitySel">Texture streaming quality</label><select id="texture_streaming_qualitySel">
+            <option value="">Untouched</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select></div>
+          <div><label class="label" for="water_reflection_res_xSel">Water reflection width</label><select id="water_reflection_res_xSel">
+            <option value="">Untouched</option>
+            <option value="256">256</option>
+            <option value="512">512</option>
+            <option value="1024">1024</option>
+            <option value="2048">2048</option>
+          </select></div>
+          <div><label class="label" for="water_reflection_res_ySel">Water reflection height</label><select id="water_reflection_res_ySel">
+            <option value="">Untouched</option>
+            <option value="256">256</option>
+            <option value="512">512</option>
+            <option value="1024">1024</option>
+            <option value="2048">2048</option>
+          </select></div>
+        </div>
+        <div class="hint">Numeric scale dials (LOD distances, texture LOD scales, cull sizes) live in F10 for now — their value ranges get mined into this card in the next pack. Dead keys with no reader in the core (graphics preset number, advanced sharpening) are deliberately not offered.</div>
+      </section>
+
+            <section class="card" data-tab="mods">
+        <span class="label">Mods folder</span>
+        <div id="modsStatus" class="hint">checking mods…</div>
+        <div class="row" style="margin-top: 8px"><button id="modsOpenBtn" class="small">Open mods folder</button></div>
+        <label class="check"><input id="patchModsToggle" type="checkbox" checked /> Rebrand mod menus (swap VODKA text to Crown inside .asi mods at launch — originals backed up)</label>
+        <div class="hint">Tick “No mods” in Settings → Graphics for a clean, low-RAM run. kingscottish places (below) install into this folder.</div>
+      </section>
+
+      <section class="card" data-tab="mods">
+        <span class="label">Mod testing — find the bad one safely</span>
+        <div id="modTestList" class="hint">Loading mod list…</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="launchNoModsBtn" type="button" class="small">Launch without mods (test)</button>
+          <button id="refreshModsBtn" type="button" class="small">Refresh list</button>
+        </div>
+        <div class="hint">Workflow: Test-launch without mods — if the crash stops, re-enable mods one at a time here (newest first, badged “recent”), test-launching after each. Disabling only renames the .asi to .asi.disabled — nothing is deleted, and the toggle switches it back on.</div>
+        <span class="label">Combination tester — base game → one mod → all together</span>
+        <div class="row" style="flex-wrap:wrap">
+          <select id="modComboSel" style="flex:1;min-width:200px"><option value="">Loading mods…</option></select>
+          <button id="modComboBaseBtn" type="button" class="small">1 · Base game (no mods)</button>
+          <button id="modComboSingleBtn" type="button" class="small">2 · Selected mod alone</button>
+          <button id="modComboAllBtn" type="button" class="small">3 · All mods together</button>
+          <button id="modComboRestoreBtn" type="button" class="small">Restore my previous mod setup</button>
+        </div>
+        <div id="modComboStatus" class="hint">Order matters: prove the base game clean first, then each suspect alone, then everything together. If each single is clean but all-together crashes, that's a combination conflict. Your pre-test mod setup is saved — Restore puts it (and the No-mods switch) back exactly.</div>
+        <div id="modComboResults"></div>
+      </section>
+
+      <section class="card" data-tab="saves">
+        <div class="row between"><span class="label" style="margin: 0">Saves — your VODKA saves carry over</span><button id="savesRefreshBtn" class="small">Refresh</button></div>
+        <div id="savesStatus" class="hint">checking saves…</div>
+        <input id="savesDataDirIn" type="hidden" />
+        <div id="savesCandidates" class="hint"></div>
+        <div class="hint">Crown launches the core with the same data folder the VODKA launcher used, so existing saves load as-is. Nothing is moved or deleted.</div>
+        <div class="row" style="margin-top: 8px"><button id="savesOpenBtn" class="small">Open saves folder</button><button id="savesPickBtn" class="small">Choose saves folder…</button></div>
+      </section>
+
+<section class="card" data-tab="mods">
+        <span class="label">Homes, Businesses &amp; Places — kingscottish menu (things to do)</span>
+        <div id="placesStatus" class="hint">checking places pack…</div>
+        <div class="hint">Real in-game spots from the Kerosene locations table — homes, businesses, shops, restaurants, hotels. In game: open the kingscottish menu → Teleport → Locations → pick a category, teleport in, walk through any door flagged enterable. Spot wrong? Teleport there and use Locations &gt; Fix Last Location — the menu saves the exact position (locations_fixes.txt). NPC life at a spot comes from scenarios: capture them with the ViceHook trace (see comments in scenarios.txt). Buying a house or running a business for income needs custom plugin code — roadmap in docs/DEVELOPING.md. Game files are never edited: this merges a data file inside the kingscottish mod folder, with backup.</div>
+        <button id="placesInstallBtn" class="small">Install / refresh Crown Places in kingscottish menu</button>
+      </section>
+      <section class="card" data-tab="mods">
+        <span class="label">Crown Properties — businesses &amp; houses to buy</span>
+        <div id="propertiesStatus" class="hint">loading properties…</div>
+        <div class="row" style="margin-top: 8px">
+          <select id="propertiesFilter">
+            <option value="all">All purchasable</option>
+            <option value="Businesses & Other">Businesses</option>
+            <option value="Shops">Shops</option>
+            <option value="Food & Drink">Food &amp; drink</option>
+            <option value="Homes & Apartments">Homes &amp; apartments</option>
+            <option value="owned">Owned only</option>
+          </select>
+          <input id="propertiesSearch" type="text" placeholder="Search name / district…" style="flex: 1" />
+        </div>
+        <div id="propertiesList" class="props-list"></div>
+        <div class="hint">All 801 properties from Crown Places. Buying records ownership in crown-properties.json beside Crown (starter cash $1,000,000); the ViceHook plugin (next step — spec in git history) reads the same file for in-game purchase prompts and income. Sell refunds 90% of the price.</div>
+      </section>
+
       <section class="card actions">
         <button id="launchBtn" class="primary">▶ Launch game</button>
         <button id="stopBtn">Stop</button>
+        <span id="runTimer" class="hint"></span>
+        <button id="quitBtn" title="Quit Crown completely (closing the window only hides it to the tray)">Quit</button>
+        <button id="restoreDefaultsBtn" type="button" title="Reset every dial to Crown defaults (your game/core/saves paths are kept)">Restore defaults</button>
         <button id="repairBtn">Repair runtimes</button>
+        <select id="prepareModeSel" title="Shader preparation mode">
+          <option value="full">Prepare: Full (best anti-stutter)</option>
+          <option value="balanced">Prepare: Balanced</option>
+          <option value="fast">Prepare: Fast (quick)</option>
+        </select>
         <button id="prepareBtn">Prepare shaders</button>
+        <div id="prepBarWrap" class="bar" style="display:none;flex-basis:100%"><div id="prepBarFill" class="bar-fill"></div></div>
+        <span id="prepBarText" class="hint" style="flex-basis:100%"></span>
         <button id="checkBtn">Check setup</button>
         <button id="configBtn">Paths</button>
         <span id="statusLine" class="hint"></span>
+        <span id="launchSummary" class="hint summary-bar" style="flex-basis:100%"></span>
+        <div id="changeSummaryBar" class="change-bar" style="flex-basis:100%" hidden>
+          <span id="changeSummaryText"></span>
+          <button id="undoSettingsBtn" type="button" class="small">↩ Undo</button>
+          <button id="dismissChangeBtn" type="button" class="small">Dismiss</button>
+        </div>
+        <div id="crashRecoveryBar" class="change-bar crash-bar" style="flex-basis:100%" hidden>
+          <span id="crashRecoveryText"></span>
+          <button id="crashRestorePrevBtn" type="button" class="small">↩ Restore previous settings</button>
+          <button id="crashRestoreModsBtn" type="button" class="small">Restore previous mods</button>
+          <button id="crashKeepChangeBtn" type="button" class="small">Keep the change</button>
+        </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="system">
+        <span class="label">At a glance</span>
+        <div class="tiles">
+          <div class="tile"><div class="tile-num" id="tileSetup">…</div><div class="tile-lab">Setup</div></div>
+          <div class="tile"><div class="tile-num" id="tileLog">…</div><div class="tile-lab">Errors · hitches in log</div></div>
+          <div class="tile"><div class="tile-num" id="tileNext">…</div><div class="tile-lab">Next launch setup</div></div>
+          <div class="tile"><div class="tile-num" id="tileRam">…</div><div class="tile-lab">Free RAM now</div></div>
+        </div>
+        <div class="hint">Big status first — the full technical log is below, expandable when you need it.</div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Benchmark route — test &amp; tune loop</span>
+        <div class="hint">One fixed route answers “did that actually help?”: same starting spot, same drive, same duration, same graphics settings — then change <strong>exactly one dial</strong> and re-run. Crown records average FPS (when the core logs it), frame spikes, launch loading time, VRAM/RAM and whether it crashed, then gives a plain-language verdict per axis — no single vague score. Crown can't drive for you: park at the start, press Start, drive the route hands-on.</div>
+        <label class="label" for="benchRouteName">Route name</label>
+        <input id="benchRouteName" type="text" spellcheck="false" value="My benchmark route" />
+        <label class="label" for="benchRouteStart">Starting spot (same every run)</label>
+        <input id="benchRouteStart" type="text" spellcheck="false" placeholder="e.g. Ocean Drive north end, facing the beach" />
+        <label class="label" for="benchRoutePath">Drive / traversal (same every run)</label>
+        <input id="benchRoutePath" type="text" spellcheck="false" placeholder="e.g. North on Ocean Drive → bridge → highway exit, 2 laps" />
+        <div id="benchRouteInfo" class="hint">No route saved yet — name it, save it, then record a baseline.</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <label class="hint" style="margin:0" for="benchDurationSel">Duration</label>
+          <select id="benchDurationSel" style="width:auto">
+            <option value="30">30 s</option>
+            <option value="60" selected>60 s</option>
+            <option value="90">90 s</option>
+            <option value="120">120 s</option>
+          </select>
+          <label class="hint" style="margin:0" for="benchDriveSel">Drive test</label>
+          <select id="benchDriveSel" style="width:auto">
+            <option value="normal" selected>Normal driving</option>
+            <option value="fast">Fast driving</option>
+            <option value="free">Free / usual</option>
+          </select>
+          <button id="benchSaveRouteBtn" type="button" class="small">Save route</button>
+          <button id="benchLaunchBtn" type="button" class="small">Launch &amp; time loading</button>
+          <button id="benchRunBtn" type="button" class="small">▶ Start route recording</button>
+          <button id="benchCheckChangeBtn" type="button" class="small">Check my one change</button>
+        </div>
+        <div id="benchLive" class="hint">Flow: 1) Save route → 2) Launch &amp; time loading (or Launch normally) → 3) get to the start spot → 4) Start recording for the first run = your <strong>baseline</strong> → 5) change exactly one dial in Settings → 6) “Check my one change” (should name that one dial) → 7) same route again. Each run compares to your baseline in plain words.</div>
+        <div id="benchChangeStatus" class="hint"></div>
+        <label class="label" for="benchBestProfileName">Best-known profile name</label>
+        <div class="row" style="flex-wrap:wrap">
+          <input id="benchBestProfileName" type="text" spellcheck="false" placeholder="e.g. Downtown loop best-known" style="flex:1;min-width:220px" />
+          <button id="benchClearBtn" type="button" class="small">Clear runs</button>
+        </div>
+        <div id="benchRunsList"><div class="hint">No benchmark runs yet.</div></div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Investigation mode — crashes &amp; stutter when driving fast</span>
+        <div class="hint">Built for “crashes when driving fast”: while a session records, press <strong>Ctrl+Shift+M</strong> in game the moment a hitch/problem happens (or use the button below). Crown keeps a short rolling telemetry history — FPS/frame spikes, RAM/VRAM, committed memory and disk space — plus your markers, and <strong>preserves the recent tape with the crash report</strong> if the game closes unexpectedly. The focused report shows what was happening just before your last marker/crash and suggests a safe next test — it never claims to know the cause.</div>
+        <label class="check"><input id="invAutoToggle" type="checkbox" checked /> Record telemetry automatically on every launch</label>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="invToggleBtn" type="button" class="small">▶ Start investigation</button>
+          <button id="invMarkerBtn" type="button" class="small">⚑ Mark hitch/problem (Ctrl+Shift+M)</button>
+          <button id="invWorldBtn" type="button" class="small">🌍 World visible</button>
+          <button id="invPlayableBtn" type="button" class="small">🎮 Playable now</button>
+          <button id="invCopyBtn" type="button" class="small">Copy investigation report</button>
+        </div>
+        <div id="invLive" class="hint">Not recording. Launch the game (telemetry auto-records), or press Start investigation, then drive your problem route.</div>
+        <div id="invMilestones" class="hint">Loading milestones: first frames (auto proxy — NOT fully loaded) not timed · world visible (you mark it) not marked · playable (you mark it) not marked.</div>
+        <div id="invMarkers"><div class="hint">No markers yet — press Ctrl+Shift+M in game when a hitch/problem happens.</div></div>
+        <div id="invCompareText" class="hint">Normal vs fast driving: no labelled route runs yet — run the same route twice (Drive test = Normal, then Fast) and Crown compares them here.</div>
+        <span class="label">Focused report — last event, telemetry, safe next test</span>
+        <div id="invReport" class="hint inv-report">No investigation recorded yet. After a marked hitch or a crash, the short story of the last event appears here with the relevant log lines and one safe next test.</div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Performance check — prove a change helped</span>
+        <div class="row" style="margin-top:8px">
+          <button id="perfCheckBtn" type="button" class="small">▶ Start 60s check</button>
+          <span id="perfCheckLive" class="hint"></span>
+        </div>
+        <div class="hint">How: Launch → get to your usual test spot (same road/area every time) → Start check → play normally for 60 s. Crown records the core’s long-frame (hitch) lines during the window — count/min, average &amp; worst frame time. Change one thing, re-run the same spot, and compare below. Results stay on this PC.</div>
+        <div id="perfCheckList"></div>
+      </section>
+
+      <section class="card" data-tab="system">
         <div class="row between">
           <span class="label">Last run log</span>
           <span>
-            <button id="openLogBtn" class="small">Folder</button>
+            <button id="copyLogBtn" class="small" title="Copy the log to the clipboard (for bug reports)">Copy</button>
+            <button id="clearLogBtn" class="small" title="Empty crown-last-run.log">Clear</button>
+            <button id="openLogBtn" class="small" title="Open the launcher folder (settings and log live there)">Folder</button>
             <button id="refreshLog" class="small">Refresh</button>
+            <button id="toggleLogBtn" class="small" title="Expand the log to full height">Expand log</button>
+            <button id="everythingLogBtn" class="small" title="Copy one full report (system, setup, saves, caches, settings and logs) to paste to Crown in chat">Everything log</button>
           </span>
         </div>
         <pre id="logOut" class="log">(no log yet — launch once)</pre>
         <pre id="configOut" class="log" hidden></pre>
+        <textarea id="everythingLogOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your everything log appears here — copy it and paste it to Crown in chat."></textarea>
       </section>
 
-      <details class="card">
+      <section class="card" data-tab="system" id="crashCard" hidden>
+        <span class="label">Last crash / problem summary</span>
+        <div id="crashSummary" class="hint"></div>
+        <div class="row" style="margin-top:6px"><button id="crashExpandBtn" type="button" class="small">Expand full log</button></div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Problems scanner — every error &amp; bug, spotted</span>
+        <div class="row" style="margin-top: 8px">
+          <button id="errorScanBtn" class="small">Scan for errors</button>
+          <button id="errorCopyBtn" class="small">Copy error report</button>
+          <button id="rescueProfileBtn" class="small">🛟 Rescue profile (low-FPS fix)</button>
+          <span id="errorCounts" class="hint"></span>
+        </div>
+        <div id="errorList" class="error-list"><div class="hint">Press “Scan for errors” — it also runs automatically on startup and when the game exits.</div></div>
+        <div id="f10SyncNote" class="hint"></div>
+        <textarea id="errorReportOut" rows="10" hidden style="width:100%;margin-top:8px" readonly placeholder="Your error report appears here — copy it and paste it to Crown in chat."></textarea>
+        <div class="hint">Scans the Crown log and beside-core logs for every ERROR/WARN/crash line, plus setup problems (missing core/game/runtimes, low disk, low RAM). Hitch spikes are counted with the worst few shown, not spammed line by line. Each ⚠ problem includes the likely cause and a safe next step. New here? Safe order: 🛟 Rescue profile → Prepare shaders (Full) → Launch → Scan again.</div>
+      </section>
+
+      <details class="card" data-tab="system">
+        <summary><strong>Tweak live while you play — F10 menu</strong></summary>
+        <ul class="tips">
+          <li><strong>Upscaler mode:</strong> Native/DLAA is sharpest but heaviest; Quality is the sweet spot; Performance/Ultra Performance buys the most FPS. Biggest lever after resolution.</li>
+          <li><strong>Draw distance:</strong> lower it to fix streaming stutter on single-stick RAM.</li>
+          <li><strong>Pedestrian &amp; traffic density:</strong> lower = smoother driving, less CPU load.</li>
+          <li><strong>Texture quality/detail:</strong> lower saves VRAM fast (each level-down cuts nearest-texture memory by ~75%).</li>
+          <li><strong>Ray Reconstruction / Raw reflections:</strong> off on potato, on for beast PCs.</li>
+          <li><strong>Frame generation (2x)</strong> flips live in F10 when the chosen generator is ready now (DLSS on RTX 40/50, FSR/XeSS otherwise) — no restart. On the 3060, DLSS FG needs Unlock frame generation or DLSS INT8 in the launcher first.</li>
+          <li><strong>Also in F10:</strong> temporal anti-aliasing, motion blur strength/limit, gamma, DLSS model preset — small dials, same idea: turn down for FPS, up for looks.</li>
+          <li><strong>Applies instantly in F10 (no restart):</strong> draw distance, pedestrian/traffic density, gamma, TAA, motion blur, DLSS preset, texture detail and quality levels. <strong>Next-launch only</strong> (core pipelines are built at startup): upscaler mode, render-scale type, XeSS frame generation, raw reflections, sharpening. Crown syncs every F10 change back into its own settings while you play, so F10 choices stick and are never clobbered.</li>
+        </ul>
+      </details>
+
+      <details class="card" data-tab="system">
         <summary><strong>Tips: RTX 3060 + 16 GB (single stick)</strong></summary>
         <ul class="tips">
           <li>8 GB 3060: stay on the Low VRAM preset and keep frame generation off. 12 GB: FG is optional via F10 if the overlay shows spare VRAM.</li>
@@ -119,12 +1398,26 @@
           <li>Single-stick RAM is bandwidth-limited: close heavy browser tabs while playing and prefer a 60 FPS cap over uncapped.</li>
           <li>Saves live in <code>%LOCALAPPDATA%\larp\data</code> (or a <code>data</code> folder beside the core in portable installs). Back them up before switching builds.</li>
           <li>After GPU/driver changes, stale caches hitch: use <strong>Clear shader cache</strong>, then Prepare shaders again.</li>
+          <li>One RAM stick? Hit <strong>What's using RAM?</strong> on the checklist, close the big ones (browsers especially), then use the Potato (720p/30) or Low RAM (1080p/30) preset with mods off — far smoother than 1080p/60 on a single stick.</li>
+          <li>Good PC and want speed? Smooth (1080p/120) or Ultra (1440p/120) with frame pacing on and shaders prepared — that's the no-stutter, high-FPS combo. The High-priority toggle is there if frames still spike.</li>
+          <li><strong>Close (X) hides Crown to the tray</strong> — the UI is gone and the process just idles, so it costs almost nothing while you play. Press <strong>F10</strong> (or click the tray icon) to bring it back; Stop and Quit are in the tray menu too. While the game itself runs, F10 stays the game's settings key, so use the tray click mid-game.</li>
         </ul>
       </details>
 
       <footer class="hint">
-        Crown continues the abandoned VODKA fork of larp. Official downloads:
+        <div style="margin-bottom:6px">Keyboard: Tab / Shift+Tab moves between controls · ← → switch tabs and ride sliders · Space toggles switches · Enter activates buttons</div>
+        <div class="links">
+          <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main">GitHub repository</button>
+          <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main/releases">Releases</button>
+          <button type="button" class="small" data-open-url="https://github.com/kingscottish1/Crown-Vodka-main/issues">Report an issue</button>
+          <button type="button" class="small" data-open-url="https://github.com/kingscottish1">GitHub kingscottish1</button>
+          <button type="button" class="small" data-open-url="https://www.tiktok.com/@kingscottish1live">TikTok @kingscottish1live</button>
+          <button type="button" class="small" data-open-url="https://www.facebook.com/KingScottishWully/">Facebook KingScottishWully</button>
+        </div>
+        Crown continues the abandoned VODKA fork of larp. Get Crown only from
         this repository's Releases — always verify SHA256SUMS.txt.
+        Launcher version <span id="appVersion">…</span>
+        <div>Made by <strong>kingscottishdev</strong> · <span class="social">TikTok @kingscottish1live · Facebook KingScottishWully</span></div>
       </footer>
     </main>
     <script src="./src/main.js" defer></script>

@@ -17,3 +17,6 @@
 
 # Shell scripts are executed on Linux/WSL and must stay LF.
 *.sh text eol=lf
+
+# Windows batch files need CRLF: cmd.exe breaks on goto/labels otherwise.
+*.bat text eol=crlf
