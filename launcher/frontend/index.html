@@ -1183,6 +1183,16 @@
           <button id="refreshModsBtn" type="button" class="small">Refresh list</button>
         </div>
         <div class="hint">Workflow: Test-launch without mods — if the crash stops, re-enable mods one at a time here (newest first, badged “recent”), test-launching after each. Disabling only renames the .asi to .asi.disabled — nothing is deleted, and the toggle switches it back on.</div>
+        <span class="label">Combination tester — base game → one mod → all together</span>
+        <div class="row" style="flex-wrap:wrap">
+          <select id="modComboSel" style="flex:1;min-width:200px"><option value="">Loading mods…</option></select>
+          <button id="modComboBaseBtn" type="button" class="small">1 · Base game (no mods)</button>
+          <button id="modComboSingleBtn" type="button" class="small">2 · Selected mod alone</button>
+          <button id="modComboAllBtn" type="button" class="small">3 · All mods together</button>
+          <button id="modComboRestoreBtn" type="button" class="small">Restore my previous mod setup</button>
+        </div>
+        <div id="modComboStatus" class="hint">Order matters: prove the base game clean first, then each suspect alone, then everything together. If each single is clean but all-together crashes, that's a combination conflict. Your pre-test mod setup is saved — Restore puts it (and the No-mods switch) back exactly.</div>
+        <div id="modComboResults"></div>
       </section>
 
       <section class="card" data-tab="saves">
@@ -1242,6 +1252,12 @@
           <button id="undoSettingsBtn" type="button" class="small">↩ Undo</button>
           <button id="dismissChangeBtn" type="button" class="small">Dismiss</button>
         </div>
+        <div id="crashRecoveryBar" class="change-bar crash-bar" style="flex-basis:100%" hidden>
+          <span id="crashRecoveryText"></span>
+          <button id="crashRestorePrevBtn" type="button" class="small">↩ Restore previous settings</button>
+          <button id="crashRestoreModsBtn" type="button" class="small">Restore previous mods</button>
+          <button id="crashKeepChangeBtn" type="button" class="small">Keep the change</button>
+        </div>
       </section>
 
       <section class="card" data-tab="system">
@@ -1253,6 +1269,39 @@
           <div class="tile"><div class="tile-num" id="tileRam">…</div><div class="tile-lab">Free RAM now</div></div>
         </div>
         <div class="hint">Big status first — the full technical log is below, expandable when you need it.</div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Benchmark route — test &amp; tune loop</span>
+        <div class="hint">One fixed route answers “did that actually help?”: same starting spot, same drive, same duration, same graphics settings — then change <strong>exactly one dial</strong> and re-run. Crown records average FPS (when the core logs it), frame spikes, launch loading time, VRAM/RAM and whether it crashed, then gives a plain-language verdict per axis — no single vague score. Crown can't drive for you: park at the start, press Start, drive the route hands-on.</div>
+        <label class="label" for="benchRouteName">Route name</label>
+        <input id="benchRouteName" type="text" spellcheck="false" value="My benchmark route" />
+        <label class="label" for="benchRouteStart">Starting spot (same every run)</label>
+        <input id="benchRouteStart" type="text" spellcheck="false" placeholder="e.g. Ocean Drive north end, facing the beach" />
+        <label class="label" for="benchRoutePath">Drive / traversal (same every run)</label>
+        <input id="benchRoutePath" type="text" spellcheck="false" placeholder="e.g. North on Ocean Drive → bridge → highway exit, 2 laps" />
+        <div id="benchRouteInfo" class="hint">No route saved yet — name it, save it, then record a baseline.</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <label class="hint" style="margin:0" for="benchDurationSel">Duration</label>
+          <select id="benchDurationSel" style="width:auto">
+            <option value="30">30 s</option>
+            <option value="60" selected>60 s</option>
+            <option value="90">90 s</option>
+            <option value="120">120 s</option>
+          </select>
+          <button id="benchSaveRouteBtn" type="button" class="small">Save route</button>
+          <button id="benchLaunchBtn" type="button" class="small">Launch &amp; time loading</button>
+          <button id="benchRunBtn" type="button" class="small">▶ Start route recording</button>
+          <button id="benchCheckChangeBtn" type="button" class="small">Check my one change</button>
+        </div>
+        <div id="benchLive" class="hint">Flow: 1) Save route → 2) Launch &amp; time loading (or Launch normally) → 3) get to the start spot → 4) Start recording for the first run = your <strong>baseline</strong> → 5) change exactly one dial in Settings → 6) “Check my one change” (should name that one dial) → 7) same route again. Each run compares to your baseline in plain words.</div>
+        <div id="benchChangeStatus" class="hint"></div>
+        <label class="label" for="benchBestProfileName">Best-known profile name</label>
+        <div class="row" style="flex-wrap:wrap">
+          <input id="benchBestProfileName" type="text" spellcheck="false" placeholder="e.g. Downtown loop best-known" style="flex:1;min-width:220px" />
+          <button id="benchClearBtn" type="button" class="small">Clear runs</button>
+        </div>
+        <div id="benchRunsList"><div class="hint">No benchmark runs yet.</div></div>
       </section>
 
       <section class="card" data-tab="system">

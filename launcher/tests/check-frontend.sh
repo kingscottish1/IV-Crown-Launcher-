@@ -163,6 +163,22 @@ else
   bad "health/SSD/mod-test/recovery marker missing"
 fi
 
+# 16. Benchmark route / one-change loop / crash recovery / mod-combo markers
+if grep -q 'id="benchRunBtn"' "$INDEX" \
+   && grep -q 'id="benchRouteStart"' "$INDEX" \
+   && grep -q 'id="crashRecoveryBar"' "$INDEX" \
+   && grep -q 'id="crashRestorePrevBtn"' "$INDEX" \
+   && grep -q 'id="modComboSingleBtn"' "$INDEX" \
+   && grep -q "crown.benchRuns" "$MAIN_JS" \
+   && grep -q "benchVerdict" "$MAIN_JS" \
+   && grep -q "onGameExited" "$MAIN_JS" \
+   && grep -q "finishModCombo" "$MAIN_JS" \
+   && grep -q "restorePendingPrevious" "$MAIN_JS"; then
+  ok "benchmark route loop, crash recovery and mod-combo tester wired"
+else
+  bad "benchmark/recovery/mod-combo marker missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

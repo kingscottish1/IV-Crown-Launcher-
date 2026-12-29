@@ -437,8 +437,9 @@ async function refreshModList() {
   if (!list) return;
   let mods = [];
   try { mods = await invoke("list_mods"); } catch (e) { list.textContent = "Could not list mods: " + e; return; }
+  modListCache = mods;
   list.innerHTML = "";
-  if (!mods.length) { list.textContent = "No .asi mods found in the mods folder beside the core."; return; }
+  if (!mods.length) { list.textContent = "No .asi mods found in the mods folder beside the core."; renderModCombo(); return; }
   for (const m of mods) {
     const row = document.createElement("div");
     row.className = "mod-row";
@@ -462,6 +463,7 @@ async function refreshModList() {
     btn.className = "small";
     btn.textContent = m.enabled ? "Disable" : "Enable";
     btn.addEventListener("click", async () => {
+      modChangeSnapshot = mods.map((x) => ({ name: x.name, enabled: x.enabled }));
       try {
         const msg = await invoke("set_mod_enabled", { name: m.name, enabled: !m.enabled });
         setStatus(msg + (m.enabled ? " — test-launch to see if the crash stops." : " — back on."));
@@ -472,6 +474,7 @@ async function refreshModList() {
     row.appendChild(btn);
     list.appendChild(row);
   }
+  renderModCombo();
 }
 
 // --- Before/after summary + Undo ---
@@ -519,6 +522,12 @@ function showChangeSummary(title, before, after) {
   const diffs = diffSettings(before, after);
   preChangeSnapshot = before;
   try { localStorage.setItem("crown.prevSettings", JSON.stringify(before)); } catch (e) {}
+  if (diffs.length) {
+    pendingChange = { title: title, before: before, after: after, diffs: diffs.slice(0, 12), createdAt: Date.now(), state: "awaiting-launch" };
+    if (modChangeSnapshot) pendingChange.modSnapshot = modChangeSnapshot;
+    savePendingChange();
+  }
+  renderCrashRecovery();
   $("changeSummaryText").textContent = diffs.length
     ? title + " changed " + diffs.length + " setting(s): " + diffs.slice(0, 8).join(" · ") +
       (diffs.length > 8 ? " · +" + (diffs.length - 8) + " more (pink flashes show them)" : "")
@@ -672,6 +681,800 @@ function finishPerfCheck() {
     ". Change one thing, re-run the same spot, compare below.";
 }
 
+// --- Benchmark route test-and-tune loop + crash recovery + mod combos ---
+// Same route/duration/settings -> baseline -> one dial at a time -> plain
+// verdicts. A crash in a launched run that followed a settings change
+// offers a one-click revert to the snapshot saved before that change.
+const PENDING_CHANGE_KEY = "crown.pendingChange";
+const LAST_GOOD_SETTINGS_KEY = "crown.lastKnownGoodSettings";
+const LAST_GOOD_MODS_KEY = "crown.lastKnownGoodMods";
+const BENCH_ROUTE_KEY = "crown.benchRoute";
+const BENCH_RUNS_KEY = "crown.benchRuns";
+const BENCH_ACTIVE_KEY = "crown.benchActive";
+const MOD_COMBO_KEY = "crown.modComboState";
+function lsGet(key, def) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; }
+}
+function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+function lsDel(key) { try { localStorage.removeItem(key); } catch (e) {} }
+function stripAnsiText(t) { return String(t).replace(/\x1b\[[0-9;]*m/g, ""); }
+function avgOf(arr) { return arr && arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null; }
+function pctOf(arr, p) {
+  if (!arr || !arr.length) return null;
+  const sorted = arr.slice().sort((a, b) => a - b);
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.floor((p / 100) * sorted.length)));
+  return +sorted[i].toFixed(1);
+}
+function settingsDiffFiltered(before, after) {
+  if (!before || !after) return [];
+  const b = Object.assign({}, before), a = Object.assign({}, after);
+  for (const k of ["game_path", "core_override", "saves_data_dir", "matrix_rain"]) { delete b[k]; delete a[k]; }
+  // Editing any dial flips the preset selector to "custom" (origin marking,
+  // not a graphics change) — don't count that as a second change.
+  if (a.preset === "custom") { delete b.preset; delete a.preset; }
+  return diffSettings(b, a);
+}
+function parseFpsFromLine(line) {
+  let m = line.match(/\bfps=([0-9]+(?:\.[0-9]+)?)/i);
+  if (m) return parseFloat(m[1]);
+  m = line.match(/([0-9]+(?:\.[0-9]+)?)\s*fps\b/i);
+  if (m && /ms\/frame|interval/.test(line)) return parseFloat(m[1]);
+  m = line.match(/\bfps\s+([0-9]+(?:\.[0-9]+)?)/i);
+  if (m && /ms\/frame|interval|frame/i.test(line)) return parseFloat(m[1]);
+  return null;
+}
+function numAfterKey(line, key) {
+  const m = line.match(new RegExp("(?:^|\\s)" + key + "=(-?[0-9]+(?:\\.[0-9]+)?)"));
+  return m ? parseFloat(m[1]) : null;
+}
+async function currentModsSnapshot() {
+  try { const mods = await invoke("list_mods"); if (mods && mods.length) modListCache = mods; return mods || []; }
+  catch (e) { return modListCache || []; }
+}
+function baseModName(name) { return String(name).replace(/\.disabled$/, ""); }
+function modsEnabledNames(mods) { return (mods || []).filter((m) => m.enabled).map((m) => baseModName(m.name)); }
+
+// Crash-recovery state
+let pendingChange = lsGet(PENDING_CHANGE_KEY, null);
+let lastKnownGoodSettings = lsGet(LAST_GOOD_SETTINGS_KEY, null);
+let lastKnownGoodMods = lsGet(LAST_GOOD_MODS_KEY, null);
+let lastSavedSettings = null;
+let suppressNextPending = false;
+let activeLaunchAt = null;
+let intentionalStop = false;
+let modListCache = [];
+let modChangeSnapshot = null;
+
+function savePendingChange() {
+  if (pendingChange) lsSet(PENDING_CHANGE_KEY, pendingChange); else lsDel(PENDING_CHANGE_KEY);
+}
+function renderCrashRecovery() {
+  const bar = $("crashRecoveryBar");
+  if (!bar) return;
+  const show = !!(pendingChange && pendingChange.state === "crashed" && pendingChange.before);
+  bar.hidden = !show;
+  const modsBtn = $("crashRestoreModsBtn");
+  if (modsBtn) modsBtn.hidden = !show || !(pendingChange && (pendingChange.modSnapshot || pendingChange.lastGoodMods));
+  if (!show) return;
+  const diffs = (pendingChange.diffs || []).join(" · ");
+  $("crashRecoveryText").textContent =
+    "Last launch crashed after “" + (pendingChange.title || "a settings change") + "”" +
+    (diffs ? " (" + diffs + ")" : "") +
+    ". Restore the settings saved just before that change? Your game/saves paths stay untouched." +
+    (pendingChange.reason ? " " + pendingChange.reason : "");
+}
+function markPendingCrashed(reason) {
+  if (!pendingChange) {
+    if (!lastKnownGoodSettings) { renderCrashRecovery(); return; }
+    pendingChange = {
+      title: "the last launch’s settings", before: lastKnownGoodSettings, after: collect(),
+      diffs: settingsDiffFiltered(lastKnownGoodSettings, collect()),
+      createdAt: Date.now(), state: "crashed", reason: reason || "",
+    };
+  } else {
+    pendingChange.state = "crashed";
+    if (reason) pendingChange.reason = reason;
+  }
+  if (modChangeSnapshot && !pendingChange.modSnapshot) pendingChange.modSnapshot = modChangeSnapshot;
+  if (!pendingChange.modSnapshot && lastKnownGoodMods) pendingChange.lastGoodMods = lastKnownGoodMods;
+  savePendingChange();
+  renderCrashRecovery();
+}
+async function scanCrashLog() {
+  let text = "";
+  try { text = stripAnsiText(await invoke("read_log", { lines: 4000 })); }
+  catch (e) { return { strong: 0, errors: 0, crashLines: [] }; }
+  const crashLines = [];
+  let errors = 0;
+  for (const line of text.split("\n")) {
+    const low = line.toLowerCase();
+    if (low.includes("exception filter")) continue; // startup handler-install line, not a crash
+    if (/panic|fatal|access violation|stack overflow/.test(low) || (low.includes("crash") && !low.includes("no crash") && !low.includes("crash-free"))) {
+      crashLines.push(line.trim().slice(0, 220));
+    } else if (/error|failed to|exception/.test(low)) {
+      errors++;
+    }
+  }
+  return { strong: crashLines.length, errors, crashLines };
+}
+function onGameLaunched() {
+  activeLaunchAt = Date.now();
+  intentionalStop = false;
+  if (pendingChange) {
+    pendingChange.state = "launched";
+    pendingChange.launchStartedAt = activeLaunchAt;
+    savePendingChange();
+  }
+  if (modComboState && modComboState.pending) {
+    modComboState.startedAt = activeLaunchAt;
+    lsSet(MOD_COMBO_KEY, modComboState);
+  }
+  if (benchLaunchPending) startBenchLoadingPoll();
+}
+async function onGameExited() {
+  const hasCombo = !!(modComboState && modComboState.pending);
+  if (!activeLaunchAt && !benchState && !hasCombo) return;
+  const runtimeSec = activeLaunchAt ? (Date.now() - activeLaunchAt) / 1000 : null;
+  const info = await scanCrashLog();
+  const crashed = !intentionalStop && (info.strong > 0 || (runtimeSec !== null && runtimeSec < 30 && info.errors > 0));
+  if (benchState) finishBenchRun({ exited: true, crashed: info.strong > 0 });
+  if (hasCombo) finishModCombo(crashed, info, runtimeSec);
+  if (crashed) {
+    markPendingCrashed(info.strong ? "Crown found " + info.strong + " crash line(s) in the log." : "The game exited within " + Math.round(runtimeSec || 0) + "s with errors in the log.");
+  } else if (!intentionalStop) {
+    lastKnownGoodSettings = (pendingChange && pendingChange.after) || lastSavedSettings || collect();
+    lsSet(LAST_GOOD_SETTINGS_KEY, lastKnownGoodSettings);
+    lastSavedSettings = lastKnownGoodSettings;
+    try {
+      const mods = await currentModsSnapshot();
+      if (mods.length) {
+        lastKnownGoodMods = mods.map((m) => ({ name: m.name, enabled: m.enabled }));
+        lsSet(LAST_GOOD_MODS_KEY, lastKnownGoodMods);
+      }
+    } catch (e) {}
+    if (pendingChange) { pendingChange = null; savePendingChange(); }
+    modChangeSnapshot = null;
+    renderCrashRecovery();
+  }
+  activeLaunchAt = null;
+}
+async function restoreModSnapshot(snap) {
+  if (!snap || !snap.length) return;
+  let mods = [];
+  try { mods = await invoke("list_mods"); } catch (e) { return; }
+  for (const entry of snap) {
+    const cur = mods.find((m) => baseModName(m.name) === baseModName(entry.name));
+    if (cur && cur.enabled !== entry.enabled) {
+      try { await invoke("set_mod_enabled", { name: cur.name, enabled: entry.enabled }); } catch (e) {}
+    }
+  }
+}
+async function restorePendingPrevious() {
+  if (!pendingChange || !pendingChange.before) return;
+  const modsSnap = pendingChange.modSnapshot || pendingChange.lastGoodMods;
+  const title = pendingChange.title || "settings change";
+  const snap = snapshotControls();
+  apply(pendingChange.before);
+  flashChangedControls(snap);
+  markCustom();
+  suppressNextPending = true;
+  await save();
+  lastSavedSettings = collect();
+  if (modsSnap) await restoreModSnapshot(modsSnap);
+  pendingChange = null;
+  savePendingChange();
+  preChangeSnapshot = null;
+  lsDel("crown.prevSettings");
+  const bar = $("changeSummaryBar");
+  if (bar) bar.hidden = true;
+  renderCrashRecovery();
+  updateProfileSummary();
+  await refreshModList();
+  setStatus("Previous settings restored (reverted: " + title + "). Relaunch to confirm the crash is gone.");
+}
+function keepPendingChange() {
+  pendingChange = null;
+  savePendingChange();
+  lastKnownGoodSettings = collect();
+  lsSet(LAST_GOOD_SETTINGS_KEY, lastKnownGoodSettings);
+  renderCrashRecovery();
+  setStatus("Kept the changed settings — they are the starting point if recovery is offered again.");
+}
+async function checkPendingCrashOnStartup() {
+  if (pendingChange && pendingChange.state === "launched" && pendingChange.launchStartedAt) {
+    const info = await scanCrashLog();
+    if (info.strong > 0) markPendingCrashed("Found the previous launch’s log after restarting Crown: " + info.strong + " crash line(s).");
+  }
+  renderCrashRecovery();
+}
+
+// --- Benchmark route ---
+let benchRoute = lsGet(BENCH_ROUTE_KEY, null);
+let benchRuns = lsGet(BENCH_RUNS_KEY, []);
+let benchState = null;
+let benchLaunchPending = null;
+let benchLoadingSec = null;
+let benchLoadTimer = null;
+let benchStartArmed = false;
+let benchRouteSaveArmed = false;
+let benchClearArmed = false;
+
+function benchLive(text) { const el = $("benchLive"); if (el) el.textContent = text; }
+function routeSignature(r) { return r ? [r.name, r.start, r.path, r.durationSec].join("|") : ""; }
+function readRouteInputs() {
+  return {
+    name: ($("benchRouteName").value.trim() || "My benchmark route"),
+    start: $("benchRouteStart").value.trim(),
+    path: $("benchRoutePath").value.trim(),
+    durationSec: parseInt($("benchDurationSel").value, 10) || 60,
+  };
+}
+function fillBenchRouteInputs() {
+  if (!benchRoute) return;
+  $("benchRouteName").value = benchRoute.name || "My benchmark route";
+  $("benchRouteStart").value = benchRoute.start || "";
+  $("benchRoutePath").value = benchRoute.path || "";
+  $("benchDurationSel").value = String(benchRoute.durationSec || 60);
+}
+function baselineRun() {
+  return benchRoute && benchRoute.baselineRunId ? benchRuns.find((r) => r.id === benchRoute.baselineRunId) || null : null;
+}
+function renderBenchRouteInfo() {
+  const el = $("benchRouteInfo");
+  if (!el) return;
+  if (!benchRoute) { el.textContent = "No route saved yet — name it, save it, then record a baseline."; return; }
+  const base = baselineRun();
+  const edited = routeSignature(readRouteInputs()) !== routeSignature(benchRoute);
+  el.textContent = "Route: “" + benchRoute.name + "” · Start: " + (benchRoute.start || "(not written)") +
+    " · Drive: " + (benchRoute.path || "(not written)") + " · " + benchRoute.durationSec + "s" +
+    (base ? " · ✓ Baseline recorded (" + new Date(base.id).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ")" : " · no baseline yet — first completed run becomes it") +
+    (edited ? " · ⚠ route boxes edited — press Save route" : "");
+}
+function saveBenchRouteFromInputs() {
+  const r = readRouteInputs();
+  const btn = $("benchSaveRouteBtn");
+  if (benchRoute && benchRoute.baselineRunId && routeSignature(r) !== routeSignature(benchRoute) && !benchRouteSaveArmed) {
+    benchRouteSaveArmed = true;
+    if (btn) btn.textContent = "Save route changes (resets baseline)";
+    benchLive("Route changed. Saving it resets the old baseline (different route = old baseline no longer comparable). Press again to confirm.");
+    return;
+  }
+  benchRouteSaveArmed = false;
+  if (btn) btn.textContent = "Save route";
+  const keepBaseline = benchRoute && routeSignature(r) === routeSignature(benchRoute) ? benchRoute.baselineRunId : null;
+  const keepSettings = benchRoute && routeSignature(r) === routeSignature(benchRoute) ? benchRoute.baselineSettings : null;
+  benchRoute = Object.assign({}, r, { baselineRunId: keepBaseline, baselineSettings: keepSettings });
+  lsSet(BENCH_ROUTE_KEY, benchRoute);
+  renderBenchRouteInfo();
+  benchLive("Route saved: “" + r.name + "” — " + r.durationSec + "s. Now Launch, get to the start spot, and Start recording for the baseline.");
+}
+function saveBenchRuns() { lsSet(BENCH_RUNS_KEY, benchRuns.slice(-30)); benchRuns = benchRuns.slice(-30); }
+function benchVerdict(run, base) {
+  if (run.crashed) return "This change caused instability — the run crashed or the game quit early. Use ↩ Restore previous settings above, then retest the same route.";
+  if (!base) return run.completed
+    ? "Baseline recorded. From here, change exactly one dial, run the same route, and compare against this."
+    : "Baseline run stopped early — run the full " + run.plannedSec + "s next time so the baseline is trustworthy.";
+  const parts = [];
+  let improved = false, worsened = false;
+  if (run.avgFps && base.avgFps) {
+    const d = (run.avgFps - base.avgFps) / base.avgFps;
+    if (d >= 0.05) { parts.push("FPS improved (" + base.avgFps + " → " + run.avgFps + " avg)"); improved = true; }
+    else if (d <= -0.05) { parts.push("FPS dropped (" + base.avgFps + " → " + run.avgFps + " avg)"); worsened = true; }
+    else parts.push("FPS unchanged (" + base.avgFps + " → " + run.avgFps + " avg)");
+  } else {
+    parts.push("FPS not measured from the log in one of these runs — spikes/memory below still count");
+  }
+  if (base.perMin === 0 && run.perMin === 0) parts.push("no frame spikes in either run");
+  else if (run.perMin <= base.perMin * 0.8) { parts.push("frame spikes improved (" + base.perMin + "/min → " + run.perMin + "/min)"); improved = true; }
+  else if (run.perMin >= base.perMin * 1.2 && run.perMin > base.perMin) { parts.push("more frame spikes (" + base.perMin + "/min → " + run.perMin + "/min)"); worsened = true; }
+  else parts.push("frame spikes about the same (" + base.perMin + "/min → " + run.perMin + "/min)");
+  if (run.loadingSec !== null && run.loadingSec !== undefined && base.loadingSec !== null && base.loadingSec !== undefined) {
+    const d = run.loadingSec - base.loadingSec;
+    if (d <= -2) { parts.push("loading improved by ~" + Math.abs(d).toFixed(0) + "s to first frames"); improved = true; }
+    else if (d >= 2) { parts.push("loading slower by ~" + d.toFixed(0) + "s"); worsened = true; }
+    else parts.push("loading unchanged");
+  } else {
+    parts.push("launch loading not timed for at least one run (use Launch & time loading)");
+  }
+  if (run.vramAvgGb && base.vramAvgGb) {
+    const d = run.vramAvgGb - base.vramAvgGb;
+    if (d >= 0.8) { parts.push("VRAM up ~" + d.toFixed(1) + " GB"); worsened = true; }
+    else if (d <= -0.8) parts.push("VRAM lower by ~" + Math.abs(d).toFixed(1) + " GB");
+  }
+  if (run.ramFreeMinGb && base.ramFreeMinGb && run.ramFreeMinGb <= base.ramFreeMinGb - 1) {
+    parts.push("least free RAM dropped to " + run.ramFreeMinGb + " GB"); worsened = true;
+  }
+  if (!run.completed) parts.push("run stopped early — comparison is rough");
+  if (run.settingsChangedDuringRun) parts.push("settings changed mid-run — rerun for a clean verdict");
+  if (run.changeDiffs && run.changeDiffs.length > 1) parts.push("⚠ " + run.changeDiffs.length + " changes vs baseline — not a clean one-change test");
+  let head;
+  if (improved && !worsened) head = "Improvement worth keeping — save it as best-known below.";
+  else if (worsened && !improved) head = "Worse on this route — revert to baseline/best-known.";
+  else if (improved && worsened) head = "Mixed result — keep only if it feels better on the route.";
+  else head = "No measurable change.";
+  return head + " " + parts.join("; ") + ".";
+}
+function benchSummaryText(run) {
+  const bits = [];
+  bits.push(new Date(run.id).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  bits.push(run.isBaseline ? "BASELINE" : (run.changeDiffs && run.changeDiffs.length ? run.changeDiffs[0] : "same settings"));
+  bits.push(run.secs + "s");
+  bits.push(run.avgFps ? "avg " + run.avgFps + " FPS" : "FPS —");
+  bits.push(run.perMin + " spikes/min");
+  if (run.worstDt) bits.push("worst " + run.worstDt + "ms");
+  bits.push(run.loadingSec !== null && run.loadingSec !== undefined ? "loading ~" + run.loadingSec + "s" : "loading not timed");
+  if (run.vramAvgGb) bits.push("VRAM ~" + run.vramAvgGb + " GB");
+  if (run.ramFreeMinGb) bits.push("RAM free min " + run.ramFreeMinGb + " GB");
+  if (run.crashed) bits.push("⚠ CRASHED");
+  if (!run.completed && !run.crashed) bits.push("(stopped early)");
+  return bits.join(" · ");
+}
+function renderBenchRuns() {
+  const list = $("benchRunsList");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!benchRuns.length) { list.innerHTML = "<div class=\"hint\">No benchmark runs yet.</div>"; return; }
+  benchRuns.slice().reverse().forEach((run) => {
+    const row = document.createElement("div");
+    row.className = "bench-row";
+    const sum = document.createElement("div");
+    sum.className = "bench-summary";
+    sum.textContent = benchSummaryText(run);
+    const verd = document.createElement("div");
+    verd.className = "bench-verdict";
+    verd.textContent = run.verdict || "";
+    const acts = document.createElement("div");
+    acts.className = "bench-actions";
+    const bestBtn = document.createElement("button");
+    bestBtn.type = "button";
+    bestBtn.className = "small";
+    bestBtn.textContent = "★ Save as best-known profile";
+    bestBtn.disabled = !!run.crashed;
+    bestBtn.title = run.crashed ? "Crashed runs can't be saved as best-known" : "Save this run's exact settings as a named profile";
+    bestBtn.addEventListener("click", () => saveRunAsBest(run));
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "small";
+    loadBtn.textContent = "Load these settings";
+    loadBtn.addEventListener("click", () => loadRunSettings(run));
+    acts.appendChild(bestBtn);
+    acts.appendChild(loadBtn);
+    row.appendChild(sum);
+    row.appendChild(verd);
+    row.appendChild(acts);
+    list.appendChild(row);
+  });
+}
+async function saveRunAsBest(run) {
+  const nameEl = $("benchBestProfileName");
+  const name = (nameEl && nameEl.value.trim()) || (run.routeName + " best-known");
+  try {
+    const msg = await invoke("save_profile", { name, settings: run.settings });
+    await refreshProfiles(name);
+    setStatus("Saved best-known profile “" + name + "” ✓" + (msg ? " " + msg : "") + " — load it any time from the profile list.");
+    benchLive("Best-known saved as “" + name + "”. Load it from the profile list when you want this exact mix back.");
+  } catch (e) { setStatus("Save best-known failed: " + e); }
+}
+async function loadRunSettings(run) {
+  const before = collect();
+  const snap = snapshotControls();
+  apply(run.settings);
+  flashChangedControls(snap);
+  markCustom();
+  await save();
+  updateProfileSummary();
+  showChangeSummary("Benchmark run settings loaded", before, collect());
+  benchLive("Loaded that run’s settings (applies next launch). Press Check my one change to see how it differs from baseline.");
+}
+function checkBenchChange() {
+  const el = $("benchChangeStatus");
+  const base = baselineRun();
+  if (!base) {
+    if (el) el.textContent = "No baseline yet — record the first full route run, then change one dial.";
+    return;
+  }
+  const diffs = settingsDiffFiltered(base.settings, collect());
+  if (el) el.textContent = diffs.length === 0
+    ? "No settings differ from baseline — this next run repeats the baseline (useful to check run-to-run variance)."
+    : diffs.length === 1
+      ? "One change ready: " + diffs[0] + ". Run the same route/start/duration and compare below."
+      : "⚠ " + diffs.length + " changes vs baseline: " + diffs.slice(0, 4).join(" · ") + (diffs.length > 4 ? " · …" : "") + " — revert all but one for a clean test (or accept a rougher comparison).";
+}
+function startBenchLoadingPoll() {
+  if (benchLoadTimer) clearInterval(benchLoadTimer);
+  const startedAt = activeLaunchAt || Date.now();
+  benchLoadTimer = setInterval(async () => {
+    {
+      try {
+        if (!(await invoke("is_running"))) { clearInterval(benchLoadTimer); benchLoadTimer = null; return; }
+        const text = stripAnsiText(await invoke("read_log", { lines: 2500 }));
+        const firstFrame = text.split("\n").some((line) => {
+          return parseFpsFromLine(line) !== null || /(?:^|\s)dt_ms=|hitch:|first frame/i.test(line);
+        });
+        if (firstFrame) {
+          benchLoadingSec = +((Date.now() - startedAt) / 1000).toFixed(1);
+          clearInterval(benchLoadTimer);
+          benchLoadTimer = null;
+          benchLive("Loading timed: ~" + benchLoadingSec + "s from launch to first frames (proxy — the core logs frames once it is rendering). Get to the route start, then Start route recording.");
+        } else if (Date.now() - startedAt > 180000) {
+          clearInterval(benchLoadTimer);
+          benchLoadTimer = null;
+          benchLaunchPending = null;
+          benchLive("Loading timer: no frame lines in the log after 3 minutes — start recording anyway; loading will show as not timed.");
+        }
+      } catch (e) { /* advisory */ }
+    }
+  }, 1500);
+}
+async function launchBenchRun() {
+  let already = false;
+  try { already = await invoke("is_running"); } catch (e) {}
+  if (already) {
+    benchLive("Game is already running — loading can't be timed for this session. Get to the route start spot and press Start route recording (loading will show as not timed).");
+    return;
+  }
+  benchLaunchPending = { at: Date.now() };
+  benchLoadingSec = null;
+  benchLive("Launching — the loading timer starts when the game process starts. If the low-RAM guard asks you to click Launch again, do it; the timer still starts at process launch.");
+  els.launchBtn.click();
+}
+function serializeBenchState(st) {
+  const copy = {};
+  for (const k of Object.keys(st)) {
+    if (["timer", "ticking", "finishing"].includes(k)) continue;
+    copy[k] = st[k];
+  }
+  copy.seen = Array.from(st.seen || []).slice(-10000);
+  copy.seenCrash = Array.from(st.seenCrash || []);
+  return copy;
+}
+function resetBenchButtons() {
+  const btn = $("benchRunBtn");
+  if (btn) btn.textContent = "▶ Start route recording";
+  benchStartArmed = false;
+}
+async function benchSampleLog() {
+  const st = benchState;
+  if (!st) return;
+  let raw = "";
+  try { raw = await invoke("read_log", { lines: 6000 }); } catch (e) { raw = ""; }
+  const text = stripAnsiText(raw);
+  for (const line of text.split("\n")) {
+    const key = line.slice(0, 32);
+    if (st.seen.has(key)) continue;
+    st.seen.add(key);
+    if (st.seen.size > 20000) st.seen = new Set(Array.from(st.seen).slice(-10000));
+    const low = line.toLowerCase();
+    if (/panic|fatal|access violation|stack overflow/.test(low) || (low.includes("crash") && !low.includes("exception filter"))) {
+      if (!st.seenCrash.has(key)) { st.seenCrash.add(key); st.crashLines++; }
+      continue;
+    }
+    const fps = parseFpsFromLine(line);
+    if (fps !== null && fps > 0 && fps < 1000) st.fps.push(fps);
+    const dt = numAfterKey(line, "dt_ms");
+    const isHitch = low.includes("hitch:");
+    if (dt !== null && dt > 0) {
+      if (isHitch) st.hitchDts.push(dt); else st.regDts.push(dt);
+    }
+    if (fps !== null || dt !== null) { if (!st.firstFrameAt) st.firstFrameAt = Date.now(); }
+    const ramFree = numAfterKey(line, "pc_ram_free_mb");
+    if (ramFree !== null && ramFree > 0) st.ramFreeMbs.push(ramFree);
+    const committed = numAfterKey(line, "committed_mb");
+    if (committed !== null && committed > 0) st.committedMbs.push(committed);
+    const card = numAfterKey(line, "card_mb");
+    if (card !== null && card > 0) st.cardMbs.push(card);
+  }
+}
+async function benchTick() {
+  const st = benchState;
+  if (!st || st.ticking) return;
+  st.ticking = true;
+  try {
+    await benchSampleLog();
+    try { const v = await invoke("running_vram"); if (typeof v === "number" && v > 0) st.vrams.push(v); } catch (e) {}
+    try { const r = await invoke("ram_info"); if (r && r.free_mb > 0) st.ramFreeMbs.push(r.free_mb); } catch (e) {}
+    let running = true;
+    try { running = await invoke("is_running"); } catch (e) {}
+    const elapsed = (Date.now() - st.startedAt) / 1000;
+    if (!running) { finishBenchRun({ exited: true, crashed: st.crashLines > 0 }); return; }
+    const fpsAvg = avgOf(st.fps);
+    benchLive("Recording route… " + Math.round(elapsed) + "s / " + st.plannedSec + "s · " +
+      (fpsAvg ? "avg ~" + fpsAvg.toFixed(1) + " FPS · " : "FPS — · ") +
+      st.hitchDts.length + " spikes so far · drive the saved route, then hands off at the planned finish.");
+    if (elapsed >= st.plannedSec) finishBenchRun({ completedAuto: true });
+  } catch (e) { /* advisory */ } finally { st.ticking = false; }
+}
+async function startBenchRun() {
+  if (benchState) return;
+  if (!benchRoute || routeSignature(readRouteInputs()) !== routeSignature(benchRoute)) {
+    benchLive("Save the route first (route name/start/drive/duration) — recording needs a fixed route to compare against.");
+    const b = $("benchSaveRouteBtn"); if (b) b.focus();
+    return;
+  }
+  let running = false;
+  try { running = await invoke("is_running"); } catch (e) {}
+  if (!running) {
+    benchLive("The game isn't running (per Crown). Launch first — “Launch & time loading” also times the load — get to your saved start spot, then Start recording.");
+    return;
+  }
+  const settings = collect();
+  const mods = await currentModsSnapshot();
+  const base = baselineRun();
+  const diffs = base ? settingsDiffFiltered(base.settings, settings) : [];
+  const btn = $("benchRunBtn");
+  if (base && diffs.length > 1 && !benchStartArmed) {
+    benchStartArmed = true;
+    if (btn) btn.textContent = "Start anyway (" + diffs.length + " changes!)";
+    benchLive("⚠ " + diffs.length + " settings differ from baseline: " + diffs.slice(0, 3).join(" · ") + ". This won't isolate one change. Press Start again to record anyway, or revert all but one dial.");
+    return;
+  }
+  benchStartArmed = false;
+  benchState = {
+    id: Date.now(),
+    routeName: benchRoute.name,
+    routeSig: routeSignature(benchRoute),
+    plannedSec: benchRoute.durationSec,
+    startedAt: Date.now(),
+    settings: settings,
+    settingsLabel: activeOriginText(),
+    modsEnabled: modsEnabledNames(mods),
+    noMods: els.noMods.checked,
+    changeDiffs: diffs,
+    isBaselineCandidate: !base,
+    loadingSec: benchLoadingSec,
+    firstFrameAt: null,
+    seen: new Set(), seenCrash: new Set(),
+    fps: [], regDts: [], hitchDts: [], vrams: [], ramFreeMbs: [], committedMbs: [], cardMbs: [],
+    crashLines: 0, timer: null, ticking: false, finishing: false,
+  };
+  benchLoadingSec = null;
+  lsSet(BENCH_ACTIVE_KEY, serializeBenchState(benchState));
+  if (btn) btn.textContent = "⏹ Stop route recording";
+  benchLive(benchState.isBaselineCandidate
+    ? "Recording BASELINE — " + benchState.plannedSec + "s from your start spot. Same drive as saved; hands off at the finish."
+    : "Recording — comparing against baseline (" + (diffs.length ? diffs.join(" · ") : "no change") + "). " + benchState.plannedSec + "s.");
+  benchState.timer = setInterval(benchTick, 2000);
+  benchTick();
+}
+function toggleBenchRun() {
+  if (benchState) { finishBenchRun({ userStop: true }); return; }
+  startBenchRun();
+}
+function finishBenchRun(opts) {
+  opts = opts || {};
+  const st = benchState;
+  if (!st || st.finishing) return;
+  st.finishing = true;
+  if (st.timer) clearInterval(st.timer);
+  benchState = null;
+  resetBenchButtons();
+  const secs = Math.max(1, Math.round((Date.now() - st.startedAt) / 1000));
+  const crashed = !!opts.crashed || st.crashLines > 0;
+  const completed = !crashed && secs >= st.plannedSec * 0.9;
+  const fpsAvg = avgOf(st.fps);
+  const regAvg = avgOf(st.regDts);
+  const avgFps = fpsAvg ? +fpsAvg.toFixed(1) : (regAvg ? +(1000 / regAvg).toFixed(1) : null);
+  const hitchSorted = st.hitchDts.slice().sort((a, b) => a - b);
+  const changedDuring = settingsDiffFiltered(st.settings, collect());
+  const base = st.isBaselineCandidate ? null : baselineRun();
+  const run = {
+    id: st.id,
+    when: new Date(st.id).toLocaleString(),
+    routeName: st.routeName,
+    routeSig: st.routeSig,
+    plannedSec: st.plannedSec,
+    secs: secs,
+    completed: completed,
+    crashed: crashed,
+    isBaseline: !!st.isBaselineCandidate && completed && !crashed,
+    settings: st.settings,
+    settingsLabel: st.settingsLabel,
+    modsEnabled: st.modsEnabled,
+    noMods: st.noMods,
+    changeDiffs: st.changeDiffs,
+    settingsChangedDuringRun: changedDuring.length > 0,
+    changedDuring: changedDuring,
+    avgFps: avgFps,
+    fpsSamples: st.fps.length,
+    regDtAvg: regAvg ? +regAvg.toFixed(1) : null,
+    hitchCount: st.hitchDts.length,
+    perMin: +(st.hitchDts.length / secs * 60).toFixed(1),
+    hitchAvgDt: hitchSorted.length ? +(avgOf(hitchSorted)).toFixed(1) : null,
+    hitchP95Dt: pctOf(hitchSorted, 95),
+    worstDt: hitchSorted.length ? +hitchSorted[hitchSorted.length - 1].toFixed(1) : null,
+    spikes65: st.hitchDts.filter((d) => d >= 65).length,
+    spikes100: st.hitchDts.filter((d) => d >= 100).length,
+    loadingSec: st.loadingSec !== null && st.loadingSec !== undefined ? st.loadingSec : null,
+    vramAvgGb: st.vrams.length ? +(avgOf(st.vrams) / 1024).toFixed(1) : null,
+    vramMaxGb: st.vrams.length ? +(Math.max.apply(null, st.vrams) / 1024).toFixed(1) : null,
+    ramFreeMinGb: st.ramFreeMbs.length ? +(Math.min.apply(null, st.ramFreeMbs) / 1024).toFixed(1) : null,
+    committedMaxGb: st.committedMbs.length ? +(Math.max.apply(null, st.committedMbs) / 1024).toFixed(1) : null,
+    cardMaxGb: st.cardMbs.length ? +(Math.max.apply(null, st.cardMbs) / 1024).toFixed(1) : null,
+    crashLines: st.crashLines || 0,
+  };
+  run.verdict = benchVerdict(run, base);
+  benchRuns.push(run);
+  if (run.isBaseline && benchRoute && routeSignature(benchRoute) === run.routeSig) {
+    benchRoute.baselineRunId = run.id;
+    benchRoute.baselineSettings = run.settings;
+    lsSet(BENCH_ROUTE_KEY, benchRoute);
+  }
+  saveBenchRuns();
+  lsDel(BENCH_ACTIVE_KEY);
+  renderBenchRuns();
+  renderBenchRouteInfo();
+  benchLive("Run saved: " + benchSummaryText(run) + ". Verdict: " + run.verdict);
+  if (crashed) markPendingCrashed("The benchmark route run crashed (" + st.crashLines + " crash line(s) captured).");
+}
+async function recoverBenchOnStartup() {
+  const saved = lsGet(BENCH_ACTIVE_KEY, null);
+  if (!saved || benchState) return;
+  benchState = Object.assign({}, saved, {
+    seen: new Set(saved.seen || []), seenCrash: new Set(saved.seenCrash || []),
+    timer: null, ticking: false, finishing: false,
+  });
+  await benchSampleLog();
+  finishBenchRun({ exited: true, crashed: benchState.crashLines > 0 });
+  benchLive("Recovered an interrupted benchmark recording from before Crown closed — saved as a stopped-early/crashed run below. Retest the route when ready.");
+}
+
+// --- Mod combination tester ---
+let modComboState = lsGet(MOD_COMBO_KEY, null);
+function renderModCombo() {
+  const sel = $("modComboSel");
+  if (sel) {
+    const cur = sel.value;
+    const names = [];
+    for (const m of modListCache) {
+      const b = baseModName(m.name);
+      if (!names.includes(b)) names.push(b);
+    }
+    sel.innerHTML = "";
+    if (!names.length) {
+      const o = document.createElement("option");
+      o.value = "";
+      o.textContent = "No .asi mods found";
+      sel.appendChild(o);
+    } else {
+      names.forEach((n) => {
+        const o = document.createElement("option");
+        o.value = n;
+        o.textContent = n;
+        sel.appendChild(o);
+      });
+      if (names.includes(cur)) sel.value = cur;
+    }
+  }
+  const res = $("modComboResults");
+  if (res) {
+    res.innerHTML = "";
+    const results = (modComboState && modComboState.results) || [];
+    if (!results.length) {
+      const d = document.createElement("div");
+      d.className = "hint";
+      d.textContent = "No combination tests yet.";
+      res.appendChild(d);
+    } else {
+      results.slice().reverse().forEach((r) => {
+        const d = document.createElement("div");
+        d.className = "mod-combo-result";
+        const strong = document.createElement("strong");
+        strong.textContent = r.label + (r.crashed ? " — ⚠ crashed" : " — ran clean");
+        const rest = document.createElement("span");
+        rest.textContent = " · " + r.verdict;
+        d.appendChild(strong);
+        d.appendChild(rest);
+        res.appendChild(d);
+      });
+    }
+  }
+}
+function modComboVerdict(st, crashed) {
+  const results = (st && st.results) || [];
+  if (st.mode === "base") {
+    return crashed
+      ? "Base game crashed with mods OFF — mods are not the (only) cause. Next: Rescue profile, Prepare shaders (Full), Repair runtimes, then retest base."
+      : "Base game (no mods) ran clean — now test each suspect mod alone (step 2).";
+  }
+  if (st.mode === "single") {
+    return crashed
+      ? st.selected + " alone crashed — prime suspect. Leave it disabled and test the other mods alone."
+      : st.selected + " alone ran clean — not sufficient by itself to explain a crash.";
+  }
+  if (!crashed) return "All mods together ran clean.";
+  const singleCrashes = results.filter((r) => r.mode === "single" && r.crashed);
+  if (results.some((r) => r.mode === "single")) {
+    return singleCrashes.length
+      ? "All-together crashed and " + singleCrashes.map((r) => r.selected).join(", ") + " crashed alone too — start with that one."
+      : "Every tested mod alone was clean — likely a combination conflict. Add mods back one at a time (newest first) until it breaks.";
+  }
+  return "All together crashed. Test each mod alone (step 2) to separate a single bad mod from a combination conflict.";
+}
+function finishModCombo(crashed, info, runtimeSec) {
+  const st = modComboState;
+  if (!st || !st.pending) return;
+  st.pending = false;
+  st.finishedAt = Date.now();
+  st.crashed = !!crashed;
+  const verdict = modComboVerdict(st, !!crashed);
+  st.results = (st.results || []).filter((r) => r.label !== st.label);
+  st.results.push({
+    label: st.label, mode: st.mode, selected: st.selected || null,
+    at: Date.now(), crashed: !!crashed, verdict: verdict,
+    runtimeSec: runtimeSec !== null && runtimeSec !== undefined ? Math.round(runtimeSec) : null,
+  });
+  st.results = st.results.slice(-12);
+  lsSet(MOD_COMBO_KEY, st);
+  renderModCombo();
+  const status = $("modComboStatus");
+  if (status) status.textContent = verdict + " When finished testing, press “Restore my previous mod setup”.";
+  if (crashed && !pendingChange) markPendingCrashed("The mod test launch crashed (“" + st.label + "”).");
+  renderCrashRecovery();
+}
+async function setModsForCombo(mode) {
+  if (modComboState && modComboState.pending) { setStatus("A mod test launch is still pending — stop the game or wait for it to exit first."); return; }
+  let running = false;
+  try { running = await invoke("is_running"); } catch (e) {}
+  if (running) { setStatus("Stop the game first — mod files shouldn't change while it's loaded."); return; }
+  const selected = mode === "single" ? $("modComboSel").value : null;
+  if (mode === "single" && !selected) { setStatus("Pick a mod first, then test it alone."); return; }
+  let mods = [];
+  try { mods = await invoke("list_mods"); } catch (e) { setStatus("Could not list mods: " + e); return; }
+  modListCache = mods;
+  if (!modComboState) modComboState = { results: [] };
+  if (!modComboState.previous) {
+    modComboState.previous = mods.map((m) => ({ name: m.name, enabled: m.enabled }));
+    modComboState.previousNoMods = els.noMods.checked;
+  }
+  modChangeSnapshot = modComboState.previous;
+  for (const m of mods) {
+    const want = mode === "base" ? false : mode === "single" ? baseModName(m.name) === selected : true;
+    if (m.enabled !== want) {
+      try { await invoke("set_mod_enabled", { name: m.name, enabled: want }); }
+      catch (e) { setStatus("Mod toggle failed: " + e); }
+    }
+  }
+  const beforeSettings = collect();
+  els.noMods.checked = mode === "base";
+  markCustom();
+  await save();
+  updateProfileSummary();
+  if (mode === "base") showChangeSummary("Mod test: base game (no mods)", beforeSettings, collect());
+  modComboState.pending = true;
+  modComboState.mode = mode;
+  modComboState.selected = selected;
+  modComboState.startedAt = null;
+  modComboState.label = mode === "base" ? "Base game (no mods)" : mode === "single" ? "Only " + selected : "All mods together";
+  lsSet(MOD_COMBO_KEY, modComboState);
+  await refreshModList();
+  renderModCombo();
+  setStatus("Testing “" + modComboState.label + "” — Launching… If the game closes/crashes, Crown records the result here. Restore your previous setup when done.");
+  els.launchBtn.click();
+}
+async function restoreModCombo() {
+  const st = modComboState;
+  if (!st || !st.previous) { setStatus("No saved pre-test mod setup to restore."); return; }
+  await restoreModSnapshot(st.previous);
+  els.noMods.checked = !!st.previousNoMods;
+  markCustom();
+  await save();
+  updateProfileSummary();
+  st.previous = null;
+  st.previousNoMods = null;
+  st.pending = false;
+  lsSet(MOD_COMBO_KEY, st);
+  await refreshModList();
+  renderModCombo();
+  setStatus("Previous mod setup restored exactly (files + No-mods switch). Nothing was deleted.");
+}
+async function recoverModComboOnStartup() {
+  const st = modComboState;
+  if (!st || !st.pending) return;
+  const info = await scanCrashLog();
+  finishModCombo(info.strong > 0, info, null);
+}
+
+
 const HELP_TEXT = {
   quitBtn: "Quit Crown completely, including the tray icon. Closing the window with X only hides Crown to the tray (near-zero background cost); F10 or the tray icon brings it back.",
   streamSel: "Texture streaming upgrades (LARP_STREAM_SPEED_RULE): Soft lets textures upgrade detail faster when memory and the loading queue have room; Off removes the limit for the fastest streaming but can spike RAM/VRAM. Title default is safest on a single stick.",
@@ -795,6 +1598,24 @@ const HELP_TEXT = {
   restoreDefaultsBtn: "Restore Crown defaults on every dial (your game path, core override and saves folder are kept). Shows exactly what changed, with Undo.",
   undoSettingsBtn: "Undo the last preset/profile change and put your previous settings back.",
   toggleLogBtn: "Expand the log to full height (or collapse it back). Same log — just more visible lines.",
+  benchRouteName: "Name of your fixed benchmark route (e.g. Downtown loop). Saving a changed route resets the baseline.",
+  benchRouteStart: "The exact starting spot you will use for every run (street/landmark/direction). Same spot every time or the numbers lie.",
+  benchRoutePath: "The drive/traversal you repeat every run (roads, direction, laps, speed if you keep one).",
+  benchDurationSel: "Every route run lasts exactly this many seconds. Baseline and comparisons must use the same duration.",
+  benchSaveRouteBtn: "Saves this route. Changing name/start/drive/duration warns twice because it resets the baseline.",
+  benchLaunchBtn: "Launches the game and times launch-to-first-frames as the loading proxy. Get to the start spot, then Start recording.",
+  benchRunBtn: "Starts/stops a route recording. First completed run becomes the baseline. Crown samples the core log (FPS when logged, spikes, crash lines) plus VRAM/RAM every 2s.",
+  benchCheckChangeBtn: "Compares your current dials with the baseline settings and names the difference — it should be exactly one dial before re-running.",
+  benchBestProfileName: "Name used by each run's “Save as best-known profile” button.",
+  benchClearBtn: "Clears saved benchmark runs and the baseline (two clicks). Does not touch your settings or mods.",
+  crashRestorePrevBtn: "Restores the settings snapshot saved before the change that preceded the crash, and the previous mod setup if one was recorded.",
+  crashRestoreModsBtn: "Only restores the recorded mod enable/disable setup (renames .asi.disabled back/forth) without touching settings dials.",
+  crashKeepChangeBtn: "Accepts the changed settings as your new starting point and hides the recovery offer.",
+  modComboSel: "Pick which mod the “selected mod alone” test enables.",
+  modComboBaseBtn: "Step 1 of mod testing: disables all .asi mods (and sets No mods ON), then launches the pure base game and records clean/crashed.",
+  modComboSingleBtn: "Step 2: enables ONLY the picked mod, then launches and records clean/crashed for that single mod.",
+  modComboAllBtn: "Step 3: enables every mod, then launches and records clean/crashed for the combination.",
+  modComboRestoreBtn: "Restores the exact mod setup (and No-mods switch) Crown saved before combination testing began.",
   perfCheckBtn: "60-second performance check: Launch first, park at your usual test spot, then Start and play normally for 60 s. Crown records long-frame (hitch) times from the core log; re-run after a change to compare honestly. Results stay on this PC.",
   simpleQualityBtn: "Quality visuals preset: Ultra profile + DLSS + FG 2x (FSR auto on RTX 30-series) + full textures + Ray Reconstruction. Best looks, heaviest.",
   loadingDefaultBtn: "Fast-loading axis, Title default: every streaming/memory dial back to core defaults. Safest baseline — visuals untouched.",
@@ -1479,7 +2300,20 @@ async function refreshLog() {
 }
 
 async function save() {
-  await invoke("save_settings", { settings: collect() });
+  const after = collect();
+  const before = lastSavedSettings;
+  await invoke("save_settings", { settings: after });
+  lastSavedSettings = after;
+  if (suppressNextPending) { suppressNextPending = false; return; }
+  if (before && !pendingChange) {
+    const diffs = settingsDiffFiltered(before, after);
+    if (diffs.length) {
+      pendingChange = { title: "Settings change", before: before, after: after, diffs: diffs.slice(0, 12), createdAt: Date.now(), state: "awaiting-launch" };
+      if (modChangeSnapshot) pendingChange.modSnapshot = modChangeSnapshot;
+      savePendingChange();
+      renderCrashRecovery();
+    }
+  }
 }
 
 function initTabs(initialGamePath) {
@@ -1826,6 +2660,11 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   els.preset.addEventListener("change", () => applyPresetSelection(false));
   applyPresetHint();
   markOrigin(presetShortLabel());
+  lastSavedSettings = collect();
+  if (!pendingChange && !lastKnownGoodSettings) {
+    lastKnownGoodSettings = collect();
+    lsSet(LAST_GOOD_SETTINGS_KEY, lastKnownGoodSettings);
+  }
   updateProfileSummary();
   refreshConsoleButtons();
   els.coreOverride.addEventListener("change", refreshCore);
@@ -1853,7 +2692,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
       if (runChecking) return;
       runChecking = true;
       try {
-        if (!(await invoke("is_running"))) { stopRunTimer(); refreshErrorReport(true); }
+        if (!(await invoke("is_running"))) { stopRunTimer(); onGameExited(); refreshErrorReport(true); }
         else {
           // F10-menu writes during play sync back into Crown settings.
           const note = await invoke("f10_sync");
@@ -1862,6 +2701,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
             const el = $("f10SyncNote");
             if (el) el.textContent = note;
             apply(await invoke("load_settings"));
+            lastSavedSettings = collect();
             updateProfileSummary();
           }
         }
@@ -2014,6 +2854,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     try {
       await save();
       setStatus(await invoke("launch", { settings: collect() }));
+      onGameLaunched();
       startLogTimer();
       startRunTimer();
     } catch (e) {
@@ -2035,6 +2876,7 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   });
 
   els.stopBtn.addEventListener("click", async () => {
+    intentionalStop = true;
     stopLogTimer();
     stopPrepTimer(false);
     stopRunTimer();
@@ -2217,16 +3059,23 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     apply(preChangeSnapshot);
     flashChangedControls(snap);
     markOrigin("Custom");
+    suppressNextPending = true;
     await save();
     updateProfileSummary();
     $("changeSummaryBar").hidden = true;
     preChangeSnapshot = null;
+    pendingChange = null;
+    savePendingChange();
+    renderCrashRecovery();
     try { localStorage.removeItem("crown.prevSettings"); } catch (e) {}
     setStatus("Undone — your previous settings are back.");
   });
   $("dismissChangeBtn").addEventListener("click", () => {
     $("changeSummaryBar").hidden = true;
     preChangeSnapshot = null;
+    pendingChange = null;
+    savePendingChange();
+    renderCrashRecovery();
     try { localStorage.removeItem("crown.prevSettings"); } catch (e) {}
   });
   $("restoreDefaultsBtn").addEventListener("click", async () => {
@@ -2280,6 +3129,53 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
     $("changeSummaryBar").hidden = false;
     $("undoSettingsBtn").hidden = false;
   }
+  fillBenchRouteInputs();
+  renderBenchRouteInfo();
+  renderBenchRuns();
+  renderModCombo();
+  renderCrashRecovery();
+  $("benchSaveRouteBtn").addEventListener("click", saveBenchRouteFromInputs);
+  for (const id of ["benchRouteName", "benchRouteStart", "benchRoutePath"]) {
+    $(id).addEventListener("input", () => { benchStartArmed = false; renderBenchRouteInfo(); });
+  }
+  $("benchDurationSel").addEventListener("change", () => { benchStartArmed = false; renderBenchRouteInfo(); });
+  $("benchLaunchBtn").addEventListener("click", launchBenchRun);
+  $("benchRunBtn").addEventListener("click", toggleBenchRun);
+  $("benchCheckChangeBtn").addEventListener("click", checkBenchChange);
+  $("benchClearBtn").addEventListener("click", () => {
+    const btn = $("benchClearBtn");
+    if (!benchClearArmed) {
+      benchClearArmed = true;
+      btn.textContent = "Sure? Click again to clear runs + baseline";
+      btn.classList.add("arm");
+      setTimeout(() => { benchClearArmed = false; btn.textContent = "Clear runs"; btn.classList.remove("arm"); }, 5000);
+      return;
+    }
+    benchClearArmed = false;
+    btn.textContent = "Clear runs";
+    btn.classList.remove("arm");
+    benchRuns = [];
+    saveBenchRuns();
+    if (benchRoute) { benchRoute.baselineRunId = null; benchRoute.baselineSettings = null; lsSet(BENCH_ROUTE_KEY, benchRoute); }
+    renderBenchRuns();
+    renderBenchRouteInfo();
+    benchLive("Benchmark runs cleared. Record a fresh baseline on the same route.");
+  });
+  $("crashRestorePrevBtn").addEventListener("click", restorePendingPrevious);
+  $("crashRestoreModsBtn").addEventListener("click", async () => {
+    const snap = pendingChange && (pendingChange.modSnapshot || pendingChange.lastGoodMods);
+    if (snap) await restoreModSnapshot(snap);
+    await refreshModList();
+    setStatus("Previous mod setup restored. Settings dials were not changed.");
+  });
+  $("crashKeepChangeBtn").addEventListener("click", keepPendingChange);
+  $("modComboBaseBtn").addEventListener("click", () => setModsForCombo("base"));
+  $("modComboSingleBtn").addEventListener("click", () => setModsForCombo("single"));
+  $("modComboAllBtn").addEventListener("click", () => setModsForCombo("all"));
+  $("modComboRestoreBtn").addEventListener("click", restoreModCombo);
+  checkPendingCrashOnStartup();
+  recoverBenchOnStartup();
+  recoverModComboOnStartup();
 
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));

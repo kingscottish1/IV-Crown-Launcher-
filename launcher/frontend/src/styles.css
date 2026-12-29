@@ -272,3 +272,11 @@ input[type="checkbox"]:focus-visible, input[type="range"]:focus-visible { outlin
 .mod-row .mod-name { font-weight: 700; word-break: break-all; }
 .badge-recent { color: var(--accent2); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-left: 8px; }
 .badge-off { color: var(--warn); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-left: 8px; }
+.crash-bar { border-color: rgba(255, 84, 112, .8); box-shadow: 0 0 18px rgba(255, 84, 112, .35); }
+.crash-bar[hidden] { display: none; }
+.bench-row { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13.5px; }
+.bench-summary { font-weight: 700; }
+.bench-verdict { color: #a5e8ff; margin-top: 2px; }
+.bench-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.mod-combo-result { padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 13px; color: var(--muted); }
+.mod-combo-result strong { color: var(--text); }
