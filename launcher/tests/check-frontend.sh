@@ -179,6 +179,21 @@ else
   bad "benchmark/recovery/mod-combo marker missing"
 fi
 
+# 17. Investigation mode markers (hotkey, telemetry, milestones, drive compare)
+if grep -q 'id="invToggleBtn"' "$INDEX" \
+   && grep -q 'id="benchDriveSel"' "$INDEX" \
+   && grep -q 'id="invReport"' "$INDEX" \
+   && grep -q "crown-marker" "$MAIN_RS" \
+   && grep -q "Control+Shift+KeyM" "$MAIN_RS" \
+   && grep -q "crown.invSession" "$MAIN_JS" \
+   && grep -q "telemetryTrend" "$MAIN_JS" \
+   && grep -q "worldVisibleSec" "$MAIN_JS" \
+   && grep -q "buildInvestigationReport" "$MAIN_JS"; then
+  ok "investigation mode (hotkey marker, telemetry, milestones, drive compare) wired"
+else
+  bad "investigation mode marker missing"
+fi
+
 if [ "$fail" -gt 0 ]; then
   echo "check-frontend: $fail failure(s)"
   exit 1

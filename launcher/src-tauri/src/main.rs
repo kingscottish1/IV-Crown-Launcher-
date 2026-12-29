@@ -15,7 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -4026,15 +4026,26 @@ fn main() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle_main_window(app);
+                        // Ctrl+Shift+M = in-game investigation marker. It stays
+                        // registered while the game runs (F10 is unregistered
+                        // then, so its menu keeps the key); the frontend
+                        // records a marker only during an investigation
+                        // session / launched run and ignores it otherwise.
+                        let dbg = format!("{:?}|{:?}|{:?}", shortcut, event.key(), event.modifiers()).to_lowercase();
+                        if dbg.contains("keym") || dbg.contains("\"m\"") {
+                            let _ = app.emit("crown-marker", "hitch");
+                        } else {
+                            toggle_main_window(app);
+                        }
                     }
                 })
                 .build(),
         )
         .setup(|app| {
             let _ = app.global_shortcut().register("F10");
+            let _ = app.global_shortcut().register("Control+Shift+KeyM");
             use tauri::menu::{Menu, MenuItem};
             let show = MenuItem::with_id(app, "show", "Show Crown (F10)", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "stop", "Stop game", true, None::<&str>)?;

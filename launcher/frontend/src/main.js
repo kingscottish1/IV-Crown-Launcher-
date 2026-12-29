@@ -810,6 +810,7 @@ function onGameLaunched() {
     lsSet(MOD_COMBO_KEY, modComboState);
   }
   if (benchLaunchPending) startBenchLoadingPoll();
+  if (invAutoEnabled()) startInvestigationSession("launch");
 }
 async function onGameExited() {
   const hasCombo = !!(modComboState && modComboState.pending);
@@ -819,6 +820,7 @@ async function onGameExited() {
   const crashed = !intentionalStop && (info.strong > 0 || (runtimeSec !== null && runtimeSec < 30 && info.errors > 0));
   if (benchState) finishBenchRun({ exited: true, crashed: info.strong > 0 });
   if (hasCombo) finishModCombo(crashed, info, runtimeSec);
+  finalizeInvestigation(crashed, info);
   if (crashed) {
     markPendingCrashed(info.strong ? "Crown found " + info.strong + " crash line(s) in the log." : "The game exited within " + Math.round(runtimeSec || 0) + "s with errors in the log.");
   } else if (!intentionalStop) {
@@ -956,6 +958,9 @@ function benchVerdict(run, base) {
     : "Baseline run stopped early — run the full " + run.plannedSec + "s next time so the baseline is trustworthy.";
   const parts = [];
   let improved = false, worsened = false;
+  if (base.driveMode && run.driveMode && base.driveMode !== run.driveMode) {
+    parts.push("drive test differs (" + driveModeLabel(run.driveMode) + " vs baseline " + driveModeLabel(base.driveMode) + ") — this compares speed on the same route, not a settings change");
+  }
   if (run.avgFps && base.avgFps) {
     const d = (run.avgFps - base.avgFps) / base.avgFps;
     if (d >= 0.05) { parts.push("FPS improved (" + base.avgFps + " → " + run.avgFps + " avg)"); improved = true; }
@@ -970,11 +975,11 @@ function benchVerdict(run, base) {
   else parts.push("frame spikes about the same (" + base.perMin + "/min → " + run.perMin + "/min)");
   if (run.loadingSec !== null && run.loadingSec !== undefined && base.loadingSec !== null && base.loadingSec !== undefined) {
     const d = run.loadingSec - base.loadingSec;
-    if (d <= -2) { parts.push("loading improved by ~" + Math.abs(d).toFixed(0) + "s to first frames"); improved = true; }
-    else if (d >= 2) { parts.push("loading slower by ~" + d.toFixed(0) + "s"); worsened = true; }
-    else parts.push("loading unchanged");
+    if (d <= -2) { parts.push("first-frames proxy improved by ~" + Math.abs(d).toFixed(0) + "s (auto timing to first rendered frames — not fully loaded)"); improved = true; }
+    else if (d >= 2) { parts.push("first-frames proxy slower by ~" + d.toFixed(0) + "s"); worsened = true; }
+    else parts.push("first-frames proxy unchanged");
   } else {
-    parts.push("launch loading not timed for at least one run (use Launch & time loading)");
+    parts.push("first-frames timing missing for at least one run (use Launch & time loading; world-visible/playable are separate manual markers)");
   }
   if (run.vramAvgGb && base.vramAvgGb) {
     const d = run.vramAvgGb - base.vramAvgGb;
@@ -999,10 +1004,15 @@ function benchSummaryText(run) {
   bits.push(new Date(run.id).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   bits.push(run.isBaseline ? "BASELINE" : (run.changeDiffs && run.changeDiffs.length ? run.changeDiffs[0] : "same settings"));
   bits.push(run.secs + "s");
+  if (run.driveMode) bits.push(run.driveMode === "fast" ? "[FAST driving]" : run.driveMode === "normal" ? "[normal driving]" : "[free drive]");
   bits.push(run.avgFps ? "avg " + run.avgFps + " FPS" : "FPS —");
   bits.push(run.perMin + " spikes/min");
   if (run.worstDt) bits.push("worst " + run.worstDt + "ms");
-  bits.push(run.loadingSec !== null && run.loadingSec !== undefined ? "loading ~" + run.loadingSec + "s" : "loading not timed");
+  bits.push(run.loadingSec !== null && run.loadingSec !== undefined ? "first-frames ~" + run.loadingSec + "s (auto proxy)" : "first-frames not timed");
+  if (run.milestones) {
+    if (run.milestones.worldVisibleSec !== null && run.milestones.worldVisibleSec !== undefined) bits.push("world visible ~" + Math.round(run.milestones.worldVisibleSec) + "s (marked)");
+    if (run.milestones.playableSec !== null && run.milestones.playableSec !== undefined) bits.push("playable ~" + Math.round(run.milestones.playableSec) + "s (marked)");
+  }
   if (run.vramAvgGb) bits.push("VRAM ~" + run.vramAvgGb + " GB");
   if (run.ramFreeMinGb) bits.push("RAM free min " + run.ramFreeMinGb + " GB");
   if (run.crashed) bits.push("⚠ CRASHED");
@@ -1093,6 +1103,10 @@ function startBenchLoadingPoll() {
         });
         if (firstFrame) {
           benchLoadingSec = +((Date.now() - startedAt) / 1000).toFixed(1);
+          if (invSession && invSession.milestones.firstFramesSec === null && invSession.source === "launch") {
+            invSession.milestones.firstFramesSec = benchLoadingSec;
+            persistInvSession();
+          }
           clearInterval(benchLoadTimer);
           benchLoadTimer = null;
           benchLive("Loading timed: ~" + benchLoadingSec + "s from launch to first frames (proxy — the core logs frames once it is rendering). Get to the route start, then Start route recording.");
@@ -1214,6 +1228,7 @@ async function startBenchRun() {
     routeName: benchRoute.name,
     routeSig: routeSignature(benchRoute),
     plannedSec: benchRoute.durationSec,
+    driveMode: currentDriveMode(),
     startedAt: Date.now(),
     settings: settings,
     settingsLabel: activeOriginText(),
@@ -1263,6 +1278,8 @@ function finishBenchRun(opts) {
     routeName: st.routeName,
     routeSig: st.routeSig,
     plannedSec: st.plannedSec,
+    driveMode: st.driveMode || "free",
+    milestones: invSession ? Object.assign({}, invSession.milestones) : null,
     secs: secs,
     completed: completed,
     crashed: crashed,
@@ -1304,6 +1321,7 @@ function finishBenchRun(opts) {
   renderBenchRuns();
   renderBenchRouteInfo();
   benchLive("Run saved: " + benchSummaryText(run) + ". Verdict: " + run.verdict);
+  renderInvestigation();
   if (crashed) markPendingCrashed("The benchmark route run crashed (" + st.crashLines + " crash line(s) captured).");
 }
 async function recoverBenchOnStartup() {
@@ -1475,6 +1493,460 @@ async function recoverModComboOnStartup() {
 }
 
 
+
+// --- Crash & stutter investigation mode ---
+// Rolling telemetry tape (FPS/spikes, RAM/VRAM, disk) + player markers
+// (Ctrl+Shift+M hotkey or button) + manual loading milestones. Preserved
+// with the crash report when the game closes unexpectedly; the focused
+// report suggests a safe next test instead of claiming a cause.
+const INV_SESSION_KEY = "crown.invSession";
+const LAST_INV_KEY = "crown.lastInvestigation";
+let invSession = lsGet(INV_SESSION_KEY, null);
+let lastInvestigation = lsGet(LAST_INV_KEY, null);
+let invTimer = null;
+let invTickBusy = false;
+let invSeen = new Set();
+let invLastSample = null;
+let invDiskAt = 0;
+let invStarting = false;
+
+function invElapsed(st) {
+  if (!st) return 0;
+  return +(((st.endedAt || Date.now()) - st.launchAt) / 1000).toFixed(1);
+}
+function fmtSecs(v) { return v === null || v === undefined ? "not timed" : Math.round(v) + "s"; }
+function fmtMb(mb) { return mb === null || mb === undefined ? "—" : (mb / 1024).toFixed(1) + " GB"; }
+function driveModeLabel(m) {
+  return m === "fast" ? "Fast driving" : m === "normal" ? "Normal driving" : "Free drive";
+}
+function currentDriveMode() {
+  const sel = $("benchDriveSel");
+  return sel ? sel.value : "free";
+}
+function invAutoEnabled() {
+  const t = $("invAutoToggle");
+  if (t) return t.checked;
+  const saved = lsGet("crown.invAuto", null);
+  return saved === null ? true : !!saved;
+}
+function persistInvSession() {
+  if (invSession) lsSet(INV_SESSION_KEY, invSession); else lsDel(INV_SESSION_KEY);
+}
+function stopInvTimer() {
+  if (invTimer) { clearInterval(invTimer); invTimer = null; }
+}
+async function startInvestigationSession(source) {
+  if (invSession || invStarting) return invSession;
+  invStarting = true;
+  let mods = [];
+  try { mods = await currentModsSnapshot(); } catch (e) {}
+  let settings = null;
+  try { settings = collect(); } catch (e) {}
+  const now = Date.now();
+  invSession = {
+    id: now,
+    source: source || "manual",
+    startedAt: now,
+    launchAt: activeLaunchAt || now,
+    label: source === "launch" ? "Auto-recorded launch" : "Manual investigation",
+    settingsLabel: settings ? activeOriginText() : "",
+    settings: settings,
+    modsEnabled: modsEnabledNames(mods),
+    noMods: els.noMods.checked,
+    markers: [],
+    milestones: { firstFramesSec: benchLoadingSec, worldVisibleSec: null, playableSec: null },
+    samples: [],
+    relevantLines: [],
+    disk: null,
+    endedAt: null,
+    crashed: null,
+    interrupted: false,
+    trend: null,
+    crashLines: [],
+  };
+  invSeen = new Set();
+  invLastSample = null;
+  invDiskAt = 0;
+  persistInvSession();
+  stopInvTimer();
+  invTimer = setInterval(invTick, 3000);
+  invStarting = false;
+  invTick();
+  renderInvestigation();
+  return invSession;
+}
+async function invTick() {
+  const st = invSession;
+  if (!st || invTickBusy) return;
+  invTickBusy = true;
+  try {
+    const sample = { elapsed: invElapsed(st), clock: new Date().toLocaleTimeString() };
+    let fpsArr = [], regArr = [], spikes = 0, worstDt = null, committedMax = null;
+    let raw = "";
+    try { raw = await invoke("read_log", { lines: 4000 }); } catch (e) { raw = ""; }
+    const text = stripAnsiText(raw);
+    for (const line of text.split("\n")) {
+      const key = line.slice(0, 32);
+      if (invSeen.has(key)) continue;
+      invSeen.add(key);
+      const low = line.toLowerCase();
+      const fps = parseFpsFromLine(line);
+      if (fps !== null && fps > 0 && fps < 1000) fpsArr.push(fps);
+      const dt = numAfterKey(line, "dt_ms");
+      if (dt !== null && dt > 0) {
+        if (low.includes("hitch:")) { spikes++; worstDt = worstDt === null ? dt : Math.max(worstDt, dt); }
+        else regArr.push(dt);
+      }
+      const committed = numAfterKey(line, "committed_mb");
+      if (committed !== null && committed > 0) committedMax = committedMax === null ? committed : Math.max(committedMax, committed);
+      if ((low.includes("hitch:") || /panic|fatal|access violation|error|failed to/.test(low)) && !low.includes("exception filter")) {
+        st.relevantLines.push(line.trim().slice(0, 240));
+        if (st.relevantLines.length > 120) st.relevantLines.splice(0, st.relevantLines.length - 120);
+      }
+    }
+    sample.fpsAvg = fpsArr.length ? +avgOf(fpsArr).toFixed(1) : null;
+    sample.dtAvg = regArr.length ? +avgOf(regArr).toFixed(1) : null;
+    sample.spikes = spikes;
+    sample.worstDt = worstDt === null ? null : +worstDt.toFixed(1);
+    sample.committedMb = committedMax;
+    try { const v = await invoke("running_vram"); sample.vramMb = (typeof v === "number" && v > 0) ? Math.round(v) : null; } catch (e) { sample.vramMb = null; }
+    try {
+      const r = await invoke("ram_info");
+      sample.ramFreeMb = r && r.free_mb > 0 ? Math.round(r.free_mb) : null;
+      sample.ramTotalMb = r && r.total_mb > 0 ? Math.round(r.total_mb) : null;
+    } catch (e) {}
+    if (Date.now() - invDiskAt > 60000) {
+      invDiskAt = Date.now();
+      try {
+        const su = await invoke("setup_status", { coreOverride: els.coreOverride.value.trim() });
+        st.disk = {
+          coreFreeGb: su.core_free_gb > 0 ? +su.core_free_gb.toFixed(1) : null,
+          systemFreeGb: su.system_free_gb > 0 ? +su.system_free_gb.toFixed(1) : null,
+          media: su.game_drive_media || "",
+        };
+      } catch (e) {}
+    }
+    if (st.disk) {
+      sample.diskCoreFreeGb = st.disk.coreFreeGb;
+      sample.diskSystemFreeGb = st.disk.systemFreeGb;
+    }
+    st.samples.push(sample);
+    if (st.samples.length > 240) st.samples.splice(0, st.samples.length - 240);
+    invLastSample = sample;
+    if (benchLoadingSec !== null && benchLoadingSec !== undefined && st.milestones.firstFramesSec === null) {
+      st.milestones.firstFramesSec = benchLoadingSec;
+    }
+    persistInvSession();
+    renderInvestigationLive();
+  } catch (e) { /* advisory */ } finally { invTickBusy = false; }
+}
+function markerContext() {
+  const st = invSession;
+  if (!st) return {};
+  const nowE = invElapsed(st);
+  const win = st.samples.filter((x) => x.elapsed >= nowE - 30);
+  const spikes30 = win.reduce((a, x) => a + (x.spikes || 0), 0);
+  const fpsVals = win.map((x) => x.fpsAvg).filter((x) => x !== null && x !== undefined);
+  const vramVals = win.map((x) => x.vramMb).filter((x) => x !== null && x !== undefined);
+  const ramVals = win.map((x) => x.ramFreeMb).filter((x) => x !== null && x !== undefined);
+  return {
+    spikes30: spikes30,
+    fpsAvg30: fpsVals.length ? +avgOf(fpsVals).toFixed(1) : null,
+    vramStartMb: vramVals.length ? vramVals[0] : null,
+    vramEndMb: vramVals.length ? vramVals[vramVals.length - 1] : (invLastSample ? invLastSample.vramMb : null),
+    ramFreeStartMb: ramVals.length ? ramVals[0] : null,
+    ramFreeEndMb: ramVals.length ? ramVals[ramVals.length - 1] : (invLastSample ? invLastSample.ramFreeMb : null),
+    fpsNow: invLastSample ? invLastSample.fpsAvg : null,
+    dtNow: invLastSample ? invLastSample.dtAvg : null,
+  };
+}
+async function addInvestigationMarker(source) {
+  if (!invSession) await startInvestigationSession(source === "hotkey" ? "marker-key" : "marker-button");
+  const st = invSession;
+  if (!st) return;
+  const marker = {
+    id: Date.now(),
+    elapsed: invElapsed(st),
+    clock: new Date().toLocaleTimeString(),
+    source: source || "button",
+    context: markerContext(),
+    lines: [],
+  };
+  st.markers.push(marker);
+  try {
+    const text = stripAnsiText(await invoke("read_log", { lines: 2500 }));
+    marker.lines = text.split("\n")
+      .filter((line) => {
+        const low = line.toLowerCase();
+        return (low.includes("hitch:") || /panic|fatal|access violation|error|failed to/.test(low)) && !low.includes("exception filter");
+      })
+      .slice(-12)
+      .map((line) => line.trim().slice(0, 240));
+  } catch (e) {}
+  persistInvSession();
+  renderInvestigation();
+  const ctx = marker.context;
+  const live = $("invLive");
+  if (live) live.textContent = "⚑ Marked at " + fmtSecs(marker.elapsed) + " (" + marker.clock + ") — spikes in prior 30s: " +
+    (ctx.spikes30 || 0) + ", FPS ~" + (ctx.fpsNow !== null && ctx.fpsNow !== undefined ? ctx.fpsNow : "—") +
+    ", VRAM " + fmtMb(ctx.vramEndMb) + ", free RAM " + fmtMb(ctx.ramFreeEndMb) + ". Keep driving; the tape keeps the lead-up.";
+}
+async function setInvestigationMilestone(field) {
+  if (!invSession) await startInvestigationSession("milestone");
+  const st = invSession;
+  if (!st) return;
+  st.milestones[field] = invElapsed(st);
+  persistInvSession();
+  renderInvestigation();
+  const label = field === "worldVisibleSec" ? "World visible" : "Playable";
+  setStatus(label + " marked at " + fmtSecs(st.milestones[field]) + " after launch (manual milestone — first-frames stays the separate auto proxy).");
+}
+function telemetryTrend(samples) {
+  if (!samples || samples.length < 4) return null;
+  const third = Math.max(2, Math.floor(samples.length / 3));
+  const first = samples.slice(0, third), last = samples.slice(-third);
+  const avgK = (arr, k) => {
+    const vals = arr.map((x) => x[k]).filter((x) => x !== null && x !== undefined);
+    return vals.length ? avgOf(vals) : null;
+  };
+  const diffGb = (k) => {
+    const a = avgK(first, k), b = avgK(last, k);
+    return a === null || b === null ? null : +(((b - a) / 1024)).toFixed(1);
+  };
+  const ramA = avgK(first, "ramFreeMb"), ramB = avgK(last, "ramFreeMb");
+  return {
+    samples: samples.length,
+    fpsFirst: avgK(first, "fpsAvg"),
+    fpsLast: avgK(last, "fpsAvg"),
+    vramRiseGb: diffGb("vramMb"),
+    committedRiseGb: diffGb("committedMb"),
+    ramFreeDropGb: (ramA === null || ramB === null) ? null : +(((ramA - ramB) / 1024)).toFixed(1),
+    spikesTotal: samples.reduce((a, x) => a + (x.spikes || 0), 0),
+  };
+}
+function driveCompareText() {
+  const runsOf = (m) => benchRuns.filter((r) => r.driveMode === m);
+  const latestDone = (m) => {
+    const done = runsOf(m).filter((r) => r.completed);
+    return done.length ? done[done.length - 1] : null;
+  };
+  const n = latestDone("normal"), f = latestDone("fast");
+  const crashN = runsOf("normal").filter((r) => r.crashed).length;
+  const crashF = runsOf("fast").filter((r) => r.crashed).length;
+  if (!n && !f) return "Normal vs fast driving: no labelled route runs yet — run the same route twice (Drive test = Normal, then Fast) and Crown compares them here.";
+  const fmtRun = (r) => r ? ("avg " + (r.avgFps || "—") + " FPS · " + r.perMin + " spikes/min · worst " + (r.worstDt || "—") + "ms · VRAM ~" + (r.vramAvgGb || "—") + " GB") : "no completed run yet";
+  const lines = ["Normal vs fast driving (labelled route runs, same route/settings family):",
+    "NORMAL: " + fmtRun(n) + " · crashed in " + crashN + " run(s)",
+    "FAST: " + fmtRun(f) + " · crashed in " + crashF + " run(s)"];
+  if (n && f) {
+    if (crashF > 0 && crashN === 0) lines.push("Crashes so far appear only in FAST runs — a speed-related pattern worth a mods-off fast retest (suggestion, not proof of cause).");
+    else if (crashN > 0 && crashF === 0) lines.push("Crashes so far appear only in NORMAL runs — the fast/slow label is not the trigger here; compare settings/mods instead.");
+    else if (f.perMin > n.perMin * 1.5 && f.perMin > n.perMin) lines.push("FAST driving spikes noticeably more (" + n.perMin + " → " + f.perMin + "/min) — streaming load rises with speed; try one step down in draw/textures or Fast-streaming loading, then retest FAST.");
+    else lines.push("No strong normal-vs-fast difference in the latest completed runs — change one dial and retest BOTH speeds.");
+  }
+  const inv = lastInvestigation || invSession;
+  if (inv && inv.trend) {
+    const t = inv.trend;
+    lines.push("Last recorded session trend: VRAM " + (t.vramRiseGb >= 0 ? "+" : "") + (t.vramRiseGb === null ? "—" : t.vramRiseGb) +
+      " GB, free RAM " + (t.ramFreeDropGb === null ? "—" : (t.ramFreeDropGb >= 0 ? "−" : "+") + Math.abs(t.ramFreeDropGb)) +
+      " GB over the run (" + t.samples + " samples, " + t.spikesTotal + " spikes).");
+  }
+  return lines.join("\n");
+}
+function suggestedNextTest(inv, trend) {
+  const modsOn = !!(inv.modsEnabled && inv.modsEnabled.length && !inv.noMods);
+  const markers = inv.markers || [];
+  const lastMarker = markers.length ? markers[markers.length - 1] : null;
+  if (inv.crashed && modsOn) {
+    return "Repeat the identical route at the same speed with mods disabled (Mods → Launch without mods test), everything else unchanged. Clean there + crash with mods narrows it to mods; then re-enable one at a time. (If it still crashes mods-off, try Rescue on the identical route.)";
+  }
+  if (inv.crashed && !modsOn) {
+    return "This run was already mods-off: try the Rescue profile on the identical fast route. If clean, raise one dial at a time with the benchmark loop; if Rescue also crashes, check the health card (disk/files) and Repair runtimes.";
+  }
+  if (trend && ((trend.vramRiseGb !== null && trend.vramRiseGb >= 0.8) || (trend.committedRiseGb !== null && trend.committedRiseGb >= 1.5) || (trend.ramFreeDropGb !== null && trend.ramFreeDropGb >= 2))) {
+    return "Memory climbed during this run (see trend line). Retry the identical route as a short 30s test: clean-and-short points at slow accumulation while streaming; then compare Fast streaming vs Preloaded loading modes on the full route.";
+  }
+  if (lastMarker && lastMarker.context && (lastMarker.context.spikes30 || 0) >= 3) {
+    return "Spikes clustered in the 30s before your marker. Retry the identical route at normal speed (Drive test = Normal): clean at normal but spiky at fast points at speed/streaming load — then retest fast with draw distance or textures one step down.";
+  }
+  if (inv.disk && inv.disk.media === "HDD") {
+    return "The game drive is an HDD (see disk line). The safest big lever is the same route after moving the game to an SSD; meanwhile compare Fast streaming loading mode and keep ~20 GB free on C:.";
+  }
+  return "Repeat the identical route, speed and settings once more. If it doesn't reproduce, the marker time/place is your clue to watch; if it does, run the identical route with mods disabled next.";
+}
+function buildInvestigationReport(inv) {
+  if (!inv) {
+    return "No investigation recorded yet. Launch the game (telemetry auto-records) or press Start investigation, then drive — press Ctrl+Shift+M when a hitch/problem happens.";
+  }
+  const trend = inv.trend || telemetryTrend(inv.samples || []);
+  const markers = inv.markers || [];
+  const lastMarker = markers.length ? markers[markers.length - 1] : null;
+  const lines = [];
+  lines.push("CRASH & STUTTER INVESTIGATION — “crashes when driving fast”");
+  lines.push("Session: " + inv.label + " · started " + new Date(inv.startedAt).toLocaleTimeString() +
+    " · lasted " + fmtSecs(invElapsed(inv)) +
+    " · settings: " + (inv.settingsLabel || "unknown") +
+    " · mods: " + (inv.noMods ? "OFF (No mods)" : (inv.modsEnabled && inv.modsEnabled.length ? inv.modsEnabled.join(", ") : "none enabled")));
+  lines.push("Outcome: " + (inv.crashed ? "⚠ CRASHED / closed unexpectedly" : inv.interrupted ? "interrupted (Crown closed mid-session)" : "ended without a crash signal") +
+    (inv.crashLines && inv.crashLines.length ? " · " + inv.crashLines.length + " crash line(s) in log" : ""));
+  if (lastMarker) {
+    const c = lastMarker.context || {};
+    lines.push("Last event: player marker at " + fmtSecs(lastMarker.elapsed) + " (" + lastMarker.clock + ", via " + lastMarker.source + ")");
+    lines.push("Just before it (prior 30s of tape): " + (c.spikes30 || 0) + " spike(s) · avg FPS " + (c.fpsAvg30 === null || c.fpsAvg30 === undefined ? "—" : c.fpsAvg30) +
+      " · VRAM " + fmtMb(c.vramStartMb) + " → " + fmtMb(c.vramEndMb) +
+      " · free RAM " + fmtMb(c.ramFreeStartMb) + " → " + fmtMb(c.ramFreeEndMb));
+    if (lastMarker.lines && lastMarker.lines.length) {
+      lines.push("Log lines around the marker:");
+      lastMarker.lines.slice(-8).forEach((l) => lines.push("  " + l));
+    }
+  } else if (inv.crashed) {
+    lines.push("Last event: the crash/exit itself — no player marker was pressed this session (Ctrl+Shift+M marks the spot next time).");
+    if (trend) lines.push("Tape before exit: " + trend.spikesTotal + " spikes over " + trend.samples + " samples; FPS ~" +
+      (trend.fpsFirst ? Math.round(trend.fpsFirst) : "—") + " → ~" + (trend.fpsLast ? Math.round(trend.fpsLast) : "—") + " (first→last third).");
+  }
+  if (trend) {
+    lines.push("Memory trend (first third vs last third of tape): VRAM " + (trend.vramRiseGb === null ? "—" : (trend.vramRiseGb >= 0 ? "+" : "") + trend.vramRiseGb + " GB") +
+      " · committed " + (trend.committedRiseGb === null ? "—" : (trend.committedRiseGb >= 0 ? "+" : "") + trend.committedRiseGb + " GB") +
+      " · free RAM change " + (trend.ramFreeDropGb === null ? "—" : (trend.ramFreeDropGb >= 0 ? "−" : "+") + Math.abs(trend.ramFreeDropGb) + " GB"));
+  } else {
+    lines.push("Memory trend: not enough samples this session.");
+  }
+  const ms = inv.milestones || {};
+  lines.push("Loading milestones (labelled — don't mix them up): first frames AUTO-PROXY " + fmtSecs(ms.firstFramesSec) +
+    " (core rendering, NOT fully loaded) · world visible " + fmtSecs(ms.worldVisibleSec) + " (marked by player) · playable " + fmtSecs(ms.playableSec) + " (marked by player)");
+  if (inv.disk) {
+    lines.push("Disk at run: core drive " + (inv.disk.coreFreeGb === null ? "?" : inv.disk.coreFreeGb + " GB") + " free · C: " +
+      (inv.disk.systemFreeGb === null ? "?" : inv.disk.systemFreeGb + " GB") + " free · game drive " + (inv.disk.media || "unknown type"));
+  }
+  const rel = (inv.crashLines && inv.crashLines.length ? inv.crashLines : []).concat(inv.relevantLines || []).slice(-12);
+  if (rel.length) {
+    lines.push("Relevant log lines (latest):");
+    rel.forEach((l) => lines.push("  " + l));
+  }
+  lines.push("Markers this session: " + markers.length + (markers.length ? " at " + markers.map((m) => fmtSecs(m.elapsed)).join(", ") : ""));
+  lines.push("Suggested safe next test: " + suggestedNextTest(inv, trend));
+  lines.push("(Suggestion only — a hypothesis to test, not a diagnosed cause.)");
+  return lines.join("\n");
+}
+function renderInvestigationLive() {
+  const live = $("invLive");
+  if (!live || !invSession) return;
+  const s = invLastSample;
+  const bits = ["Recording… " + fmtSecs(invElapsed(invSession)) + " elapsed"];
+  if (s) {
+    bits.push("FPS " + (s.fpsAvg === null || s.fpsAvg === undefined ? "—" : s.fpsAvg) +
+      " · spikes " + (s.spikes || 0) + " recently" +
+      " · VRAM " + fmtMb(s.vramMb) + " · free RAM " + fmtMb(s.ramFreeMb));
+  }
+  bits.push(invSession.markers.length + " marker(s) — Ctrl+Shift+M marks a hitch");
+  live.textContent = bits.join(" · ");
+}
+function renderInvestigation() {
+  const active = invSession;
+  const inv = active || lastInvestigation;
+  const toggle = $("invToggleBtn");
+  if (toggle) toggle.textContent = active ? "⏹ Stop investigation" : "▶ Start investigation";
+  const live = $("invLive");
+  if (live && !active) {
+    live.textContent = lastInvestigation
+      ? "Last investigation ended " + new Date(lastInvestigation.endedAt || lastInvestigation.startedAt).toLocaleTimeString() +
+        (lastInvestigation.crashed ? " (crashed — tape preserved below)" : " (no crash signal)") + ". Launch again or Start investigation for a fresh tape."
+      : "Not recording. Launch the game (telemetry auto-records), or press Start investigation, then drive your problem route.";
+  }
+  const msEl = $("invMilestones");
+  if (msEl) {
+    const ms = inv ? (inv.milestones || {}) : {};
+    let text = "Loading milestones: first frames (auto proxy — NOT fully loaded): " + fmtSecs(ms.firstFramesSec) +
+      " · world visible (you mark it): " + fmtSecs(ms.worldVisibleSec) +
+      " · playable (you mark it): " + fmtSecs(ms.playableSec);
+    if (inv && inv.disk) {
+      text += " · disk: core " + (inv.disk.coreFreeGb === null ? "?" : inv.disk.coreFreeGb + " GB") + " free, C: " +
+        (inv.disk.systemFreeGb === null ? "?" : inv.disk.systemFreeGb + " GB") + " free" +
+        (inv.disk.media ? " (" + inv.disk.media + ")" : "");
+    }
+    msEl.textContent = text;
+  }
+  const markersEl = $("invMarkers");
+  if (markersEl) {
+    markersEl.innerHTML = "";
+    const markers = inv ? (inv.markers || []) : [];
+    if (!markers.length) {
+      markersEl.innerHTML = "<div class=\"hint\">No markers yet — press Ctrl+Shift+M in game when a hitch/problem happens.</div>";
+    } else {
+      markers.forEach((m) => {
+        const d = document.createElement("div");
+        d.className = "inv-marker";
+        const head = document.createElement("div");
+        const c = m.context || {};
+        head.textContent = "⚑ " + fmtSecs(m.elapsed) + " (" + m.clock + ") via " + m.source +
+          " — prior 30s: " + (c.spikes30 || 0) + " spike(s), FPS ~" + (c.fpsAvg30 === null || c.fpsAvg30 === undefined ? "—" : c.fpsAvg30) +
+          ", VRAM " + fmtMb(c.vramEndMb) + ", free RAM " + fmtMb(c.ramFreeEndMb);
+        d.appendChild(head);
+        if (m.lines && m.lines.length) {
+          const pre = document.createElement("div");
+          pre.className = "inv-lines";
+          pre.textContent = m.lines.slice(-6).join("\n");
+          d.appendChild(pre);
+        }
+        markersEl.appendChild(d);
+      });
+    }
+  }
+  const compareEl = $("invCompareText");
+  if (compareEl) compareEl.textContent = driveCompareText();
+  const reportEl = $("invReport");
+  if (reportEl) reportEl.textContent = buildInvestigationReport(inv);
+  if (active) renderInvestigationLive();
+}
+function finalizeInvestigation(crashed, info) {
+  const st = invSession;
+  if (!st) return null;
+  stopInvTimer();
+  st.endedAt = Date.now();
+  st.crashed = !!crashed;
+  st.interrupted = !!(info && info.interrupted);
+  if (info && info.crashLines) st.crashLines = info.crashLines;
+  st.trend = telemetryTrend(st.samples || []);
+  lastInvestigation = st;
+  lsSet(LAST_INV_KEY, lastInvestigation);
+  invSession = null;
+  lsDel(INV_SESSION_KEY);
+  invLastSample = null;
+  invSeen = new Set();
+  renderInvestigation();
+  return lastInvestigation;
+}
+async function toggleInvestigation() {
+  if (invSession) {
+    finalizeInvestigation(false, null);
+    setStatus("Investigation stopped — the focused report below keeps the tape, markers and suggested next test.");
+  } else {
+    await startInvestigationSession("manual");
+    setStatus("Investigation recording — drive your route and press Ctrl+Shift+M at any hitch/problem. 🌍/🎮 buttons (when Crown is visible) mark world-visible/playable.");
+  }
+  renderInvestigation();
+}
+async function copyInvestigationReport() {
+  const inv = invSession || lastInvestigation;
+  if (!inv) { setStatus("No investigation recorded yet — launch the game or Start investigation first."); return; }
+  const text = buildInvestigationReport(inv) + "\n\n" + driveCompareText();
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+  setStatus(copied
+    ? "Investigation report copied — paste it into the Crown chat and I'll work from the tape, not guesses."
+    : "Report is shown in the investigation card — select it and copy (clipboard unavailable just now).");
+}
+async function recoverInvestigationOnStartup() {
+  const saved = lsGet(INV_SESSION_KEY, null);
+  if (!saved) return;
+  invSession = saved;
+  const info = await scanCrashLog();
+  finalizeInvestigation(info.strong > 0, { interrupted: true, crashLines: info.crashLines });
+  const live = $("invLive");
+  if (live) live.textContent = "Recovered an interrupted investigation tape from before Crown closed — preserved below as the last report.";
+}
+
+
 const HELP_TEXT = {
   quitBtn: "Quit Crown completely, including the tray icon. Closing the window with X only hides Crown to the tray (near-zero background cost); F10 or the tray icon brings it back.",
   streamSel: "Texture streaming upgrades (LARP_STREAM_SPEED_RULE): Soft lets textures upgrade detail faster when memory and the loading queue have room; Off removes the limit for the fastest streaming but can spike RAM/VRAM. Title default is safest on a single stick.",
@@ -1608,6 +2080,13 @@ const HELP_TEXT = {
   benchCheckChangeBtn: "Compares your current dials with the baseline settings and names the difference — it should be exactly one dial before re-running.",
   benchBestProfileName: "Name used by each run's “Save as best-known profile” button.",
   benchClearBtn: "Clears saved benchmark runs and the baseline (two clicks). Does not touch your settings or mods.",
+  invAutoToggle: "Investigation mode: when on, Crown records a telemetry tape on every launch (samples every 3s while the game runs) and preserves it with any crash report. Off = record only when you press Start investigation.",
+  invToggleBtn: "Start/stop an investigation session. The tape starts automatically on launch when the toggle above is on; this button starts one mid-session or stops and saves the current tape as the last report.",
+  invMarkerBtn: "Marks the current moment (same as Ctrl+Shift+M in game): Crown snapshots the prior 30s of tape (spikes, FPS, VRAM/RAM) and the latest relevant log lines onto the marker.",
+  invWorldBtn: "Milestone: press when the world is actually visible (after loading). Stored separately from the automatic first-frames proxy so the two are never confused.",
+  invPlayableBtn: "Milestone: press when input/gameplay feels fully playable. Stored separately from first-frames/world-visible.",
+  invCopyBtn: "Copies the focused investigation report (last event, tape trend, milestones, relevant log lines, suggested safe next test, normal-vs-fast comparison).",
+  benchDriveSel: "Labels each route run as Normal driving, Fast driving, or Free drive. Same route + settings at both speeds separates speed/streaming problems from settings problems.",
   crashRestorePrevBtn: "Restores the settings snapshot saved before the change that preceded the crash, and the previous mod setup if one was recorded.",
   crashRestoreModsBtn: "Only restores the recorded mod enable/disable setup (renames .asi.disabled back/forth) without touching settings dials.",
   crashKeepChangeBtn: "Accepts the changed settings as your new starting point and hides the recovery offer.",
@@ -3176,6 +3655,25 @@ window.addEventListener("resize", () => { if (rainState.on) rainResize(); });
   checkPendingCrashOnStartup();
   recoverBenchOnStartup();
   recoverModComboOnStartup();
+  renderInvestigation();
+  if (lsGet("crown.invAuto", null) === false) $("invAutoToggle").checked = false;
+  $("invAutoToggle").addEventListener("change", () => { lsSet("crown.invAuto", $("invAutoToggle").checked); });
+  $("invToggleBtn").addEventListener("click", toggleInvestigation);
+  $("invMarkerBtn").addEventListener("click", () => addInvestigationMarker("button"));
+  $("invWorldBtn").addEventListener("click", () => setInvestigationMilestone("worldVisibleSec"));
+  $("invPlayableBtn").addEventListener("click", () => setInvestigationMilestone("playableSec"));
+  $("invCopyBtn").addEventListener("click", copyInvestigationReport);
+  recoverInvestigationOnStartup();
+  try {
+    await window.__TAURI__.event.listen("crown-marker", () => { addInvestigationMarker("hotkey"); });
+  } catch (e) { /* hotkey listener unavailable here — the Marker button still works */ }
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.shiftKey && (e.key === "M" || e.key === "m")) {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+      addInvestigationMarker("keyboard");
+    }
+  });
 
   document.querySelectorAll(".profile-btn").forEach((btn) => {
     btn.addEventListener("click", () => applyQuickProfile(btn.getAttribute("data-profile")));

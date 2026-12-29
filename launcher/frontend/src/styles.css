@@ -280,3 +280,7 @@ input[type="checkbox"]:focus-visible, input[type="range"]:focus-visible { outlin
 .bench-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .mod-combo-result { padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 13px; color: var(--muted); }
 .mod-combo-result strong { color: var(--text); }
+.inv-report { white-space: pre-line; background: rgba(20, 4, 40, .75); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; }
+.inv-marker { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13.5px; }
+.inv-marker .inv-lines { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+.milestone-done { color: var(--ok); font-weight: 700; }

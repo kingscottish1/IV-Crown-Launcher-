@@ -1289,6 +1289,12 @@
             <option value="90">90 s</option>
             <option value="120">120 s</option>
           </select>
+          <label class="hint" style="margin:0" for="benchDriveSel">Drive test</label>
+          <select id="benchDriveSel" style="width:auto">
+            <option value="normal" selected>Normal driving</option>
+            <option value="fast">Fast driving</option>
+            <option value="free">Free / usual</option>
+          </select>
           <button id="benchSaveRouteBtn" type="button" class="small">Save route</button>
           <button id="benchLaunchBtn" type="button" class="small">Launch &amp; time loading</button>
           <button id="benchRunBtn" type="button" class="small">▶ Start route recording</button>
@@ -1302,6 +1308,25 @@
           <button id="benchClearBtn" type="button" class="small">Clear runs</button>
         </div>
         <div id="benchRunsList"><div class="hint">No benchmark runs yet.</div></div>
+      </section>
+
+      <section class="card" data-tab="system">
+        <span class="label">Investigation mode — crashes &amp; stutter when driving fast</span>
+        <div class="hint">Built for “crashes when driving fast”: while a session records, press <strong>Ctrl+Shift+M</strong> in game the moment a hitch/problem happens (or use the button below). Crown keeps a short rolling telemetry history — FPS/frame spikes, RAM/VRAM, committed memory and disk space — plus your markers, and <strong>preserves the recent tape with the crash report</strong> if the game closes unexpectedly. The focused report shows what was happening just before your last marker/crash and suggests a safe next test — it never claims to know the cause.</div>
+        <label class="check"><input id="invAutoToggle" type="checkbox" checked /> Record telemetry automatically on every launch</label>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button id="invToggleBtn" type="button" class="small">▶ Start investigation</button>
+          <button id="invMarkerBtn" type="button" class="small">⚑ Mark hitch/problem (Ctrl+Shift+M)</button>
+          <button id="invWorldBtn" type="button" class="small">🌍 World visible</button>
+          <button id="invPlayableBtn" type="button" class="small">🎮 Playable now</button>
+          <button id="invCopyBtn" type="button" class="small">Copy investigation report</button>
+        </div>
+        <div id="invLive" class="hint">Not recording. Launch the game (telemetry auto-records), or press Start investigation, then drive your problem route.</div>
+        <div id="invMilestones" class="hint">Loading milestones: first frames (auto proxy — NOT fully loaded) not timed · world visible (you mark it) not marked · playable (you mark it) not marked.</div>
+        <div id="invMarkers"><div class="hint">No markers yet — press Ctrl+Shift+M in game when a hitch/problem happens.</div></div>
+        <div id="invCompareText" class="hint">Normal vs fast driving: no labelled route runs yet — run the same route twice (Drive test = Normal, then Fast) and Crown compares them here.</div>
+        <span class="label">Focused report — last event, telemetry, safe next test</span>
+        <div id="invReport" class="hint inv-report">No investigation recorded yet. After a marked hitch or a crash, the short story of the last event appears here with the relevant log lines and one safe next test.</div>
       </section>
 
       <section class="card" data-tab="system">
